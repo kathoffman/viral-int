@@ -4,6 +4,7 @@ format:
   html:
     code-fold: true
     code-summary: "Show code"
+    df_print: kable
 editor: source
 ---
 
@@ -19,7 +20,8 @@ pacman::p_load(tidyverse, lubridate, data.table, RCurl,
                waldo, arsenal,     # Useful for testing, comparison, and data wrangling
                survival, survminer, # Used for survival analysis and plotting
                janitor, GGally,     # Used for data cleaning and visualization
-               tidylog, sas7bdat,   # Log transformations and SAS file support
+               # tidylog,
+               sas7bdat,   # Log transformations and SAS file support
                gt, gtsummary,      # Used for summarizing data and creating tables
                furrr,   future,            # Parallelization
                gee, broom)          # Generalized estimating equations and tidying model results
@@ -62,6 +64,31 @@ dat_swab <- read_rds(here::here("data/derived/flat_files/dat_swab.rds"))
 
 ## Classify all the swabs as positive vs. negative
 
+Viruses classified so far (positive or inconclusive = positive):
+
+- SARS-CoV-2
+- RSV
+- Flu A
+- Flu B
+- hMPV (Human Metapneumovirus
+- C M Pneumo (Chlamydophila pneumoniae or Mycoplasma pneumoniae detection)
+- S Pneumo (Streptococcus pneumoniae)
+- EV Pan (Human Enterovirus)
+- HPIV 1/2 (Human Parainfluenza)
+- HIPIV 3/4
+- Rhinovirus (either of the detection statuses)
+- HCoV (Human Coronavirus) - 4 strain types
+
+How to classify Flu H1 strains?
+
+Should we only use symptomatic OA results from the start?
+
+### Check discordant for oa/crcrimp
+
+To do: only look at OA swabs.
+
+Group the same way as Chintya did (e.g. Rhinovirus and Enterovirus together, all parainfluenza together...)
+
 ```{r}
 # Need to add in Flu types (H1N1 etc.)
 dat_swab_minimum <- 
@@ -82,19 +109,36 @@ dat_swab_minimum <-
                                T ~ 0),
          ev_pan_pos = case_when(oa_ev_pan %in% 1:2 ~ 1, # Human Enterovirus
                                T ~ 0),
+         oa_ev_d68_pos = case_when(oa_ev_d68 %in% 1:2 ~ 1, # Human Enterovirus
+                               T ~ 0),
          hpiv1_hpiv2_pos = case_when(oa_hpiv1_hpiv2 %in% 1:2 ~ 1,
                                T ~ 0),
          hpiv3_hpiv4_pos = case_when(oa_hpiv3_hpiv4 %in% 1:2 ~ 1,
                                T ~ 0),
-        #  rhinovirus_pos = 
+         rhinovirus_pos = case_when(oa_rv_1of2 %in% 1:2 ~ 1,
+                                   oa_rv_2of2 %in% 1:2 ~ 1,
+                                   TRUE ~ 0),
+         
+         oa_cov_nl63_pos = case_when(oa_cov_nl63 %in% 1:2 ~ 1,
+                                     TRUE ~ 0),
+         oa_cov_oc43_pos = case_when(oa_cov_oc43 %in% 1:2 ~ 1,
+                                     TRUE ~ 0),
+         
+         oa_cov_hku1_pos = case_when(oa_cov_hku1 %in% 1:2 ~ 1,
+                                     TRUE ~ 0),
+           
+          oa_cov_oc43_pos = case_when(oa_cov_oc43 %in% 1:2 ~ 1,
+                                     TRUE ~ 0)
+         
          ) |>
   select(ptid, swab_dt, cli_1:asx_cli_ari_ili,
          ends_with("_pos"))
+
 ```
 
 ## Extract illness episodes
 
-Definition: A new illness episode is defined as a positive swab that is at least 180 days after the last positive swab (if applicable). This applies to each pathogen.
+Definition: A new illness episode is defined as a positive swab that is at least 14 days after the last positive swab (if applicable). This applies to each pathogen.
 
 ### Function
 
@@ -110,13 +154,14 @@ get_illness_episode <- function(ptid_i, illness_j, case_free_days = 15){
   illness_episode_n <- AMR::get_episode(positive_swabs$swab_dt, case_free_days = case_free_days)  # Define illness episodes using 15-day case-free period
   out <- data.frame(positive_swabs, illness_episode_n) |>  # Create a data frame with swab dates and episode numbers
     group_by(illness_episode_n) |>  # Group by participant and episode [only working with one illness and ptid at a time]
-  summarise(
+  reframe(
     illness_start_dt = min(swab_dt),  # Start date of the illness episode
     illness_viral_shed_end_dt = max(swab_dt),  # Last positive swab date
     illness_end_dt = illness_viral_shed_end_dt + days(180),  # Define illness end date as 180 days after last positive swab
     ari_1a_ever = max(ari_1a, na.rm=T),
     ari_1a_first_swab = case_when(row_number() == 1 ~ ari_1a, TRUE ~ 0)
   ) |> 
+    group_by(illness_episode_n) |>
   mutate(ptid = ptid_i, illness = illness_j) |>  # Add participant ID and illness name so we can stack all these rows together
   select(ptid, illness, everything()) |>  # Select relevant columns
   slice(1L) |>
@@ -129,9 +174,9 @@ get_illness_episode <- function(ptid_i, illness_j, case_free_days = 15){
 }
 ```
 
-## Implement the function for all patients and illness types 
+### Implement the function for all patients and illness types 
 
-```{r}
+```{r }
 ptids <- dat_swab_minimum |> distinct(ptid) |> pull(ptid)
 illness_cols <- dat_swab_minimum |> select(ends_with("_pos")) |> names()
 ptid_illness_grid <-  expand.grid(ptid_i = ptids, illness_j = illness_cols) |>
@@ -139,7 +184,12 @@ ptid_illness_grid <-  expand.grid(ptid_i = ptids, illness_j = illness_cols) |>
 
 tictoc::tic()
 all_illness_episodes <- future_map2_dfr(ptid_illness_grid$ptid_i, ptid_illness_grid$illness_j,
-         ~get_illness_episode(.x, .y))
+         ~get_illness_episode(.x, .y)) |>
+  # add the patient_episode_n (1:number of illness episodes)
+  group_by(ptid) |>
+  arrange(illness_start_dt) |>
+  mutate(patient_episode_n = row_number()) |>
+  ungroup()
 tictoc::toc() # takes 132 seconds without parallelization, 25 seconds with
 ```
 
@@ -147,7 +197,7 @@ tictoc::toc() # takes 132 seconds without parallelization, 25 seconds with
 
 Sanity checks.
 
-```{r}
+```{r eval=F}
 # add a variable among each ptid to loop thru to find secondary infections
 all_illness_episodes <-
   all_illness_episodes |>
@@ -176,12 +226,12 @@ illness_summaries |>
 illness_summaries |>
   group_by(illness) |>
   count(sum_specific_illness_episodes) |>
-  arrange(illness, sum_specific_illness_episodes) 
+  arrange(illness, sum_specific_illness_episodes)
 
 illness_summaries |>
   group_by(illness) |>
   count(sum_specific_illness_episodes) |>
-  arrange(n) 
+  arrange(n)
 
 all_illness_episodes |> count(ari_1a_ever, ari_1a_first_swab)
 ```
@@ -194,7 +244,7 @@ If days between primary and secondary illness episode = 0, we call it a codetect
 
 If days between primary and secondary illness episode are within 1-180 days, we say that the second illness episode is a "secondary pathogen."
 
-## Function
+## Function to create secondary infections
 
 ```{r}
 # for all of the patient illness episodes, designate that infection as "primary" and all the rest as "secondary"
@@ -238,7 +288,7 @@ extract_secondary_infections <- function(ptid_i, patient_episode_number){
 }
 ```
 
-## Run function
+## Run function to create secondary infections.
 
 Run function and do minimal data cleaning to the secondary infection dataframe.
 
@@ -248,12 +298,15 @@ tictoc::tic()
 all_secondary_infections_tmp <- future_map2_dfr(all_illness_episodes$ptid, all_illness_episodes$patient_episode_n,
          extract_secondary_infections) 
 tictoc::toc() # Takes about 12 seconds
+```
 
+
+```{r }
 # Add additional summary information to the secondary infections
 all_secondary_infections <- all_secondary_infections_tmp |>
   # first, make day thresholds to check for illnesses. these are just dummy variables so we can "map" across them using mutate(across(...))
   mutate(days_7 = 7,
-         days_180 = 180,
+         days_14 = 14,
          days_30 = 30,
          days_60 = 60,
          days_90 = 90,
@@ -282,14 +335,76 @@ all_secondary_infections <- all_secondary_infections_tmp |>
   ) |>
   labelled::set_variable_labels(
      secondary_pathogen_in_days_7	= "Secondary illness developed within 7 days",
-     secondary_pathogen_in_days_180	= "Secondary illness developed within 180 days",
+     secondary_pathogen_in_days_14	= "Secondary illness developed within 14 days",
      secondary_pathogen_in_days_30	= "Secondary illness developed within 30 days",
+     secondary_pathogen_in_days_60	= "Secondary illness developed within 60 days",
+     secondary_pathogen_in_days_90	= "Secondary illness developed within 90 days",
+     secondary_pathogen_in_days_180	= "Secondary illness developed within 180 days",
+
     secondary_pathogen_in_days_7_illness	= "Type of secondary illness developed within 7 days",
-    secondary_pathogen_in_days_180_illness	= "Type of secondary illness developed within 180 days",
-    secondary_pathogen_in_days_30_illness	= "Type of secondary illness developed within 30 days")
+    secondary_pathogen_in_days_14_illness	= "Type of secondary illness developed within 14 days",
+    secondary_pathogen_in_days_30_illness	= "Type of secondary illness developed within 30 days",
+    secondary_pathogen_in_days_60_illness	= "Type of secondary illness developed within 60 days",
+    secondary_pathogen_in_days_90_illness	= "Type of secondary illness developed within 90 days",
+    secondary_pathogen_in_days_180_illness	= "Type of secondary illness developed within 180 days"
+)
 ```
 
+### Redo for symptomatic secondary infections
+
+```{r}
+# Add additional summary information to the secondary infections
+symp_secondary_infections <- all_secondary_infections_tmp |>
+  # first, make day thresholds to check for illnesses. these are just dummy variables so we can "map" across them using mutate(across(...))
+  mutate(days_7 = 7,
+         days_14 = 14,
+         days_30 = 30,
+         days_60 = 60,
+         days_90 = 90,
+         days_180 = 180,
+  # then, create indicator columns for whether the days_primary_to_secondary pathogen is within a certain number of days using each of these "days" thresholds
+    across(
+      days_7:days_180,
+      ~ case_when(
+        # if the days_primary_to_secondary_pathogen < X (e.g. 7), and its not a codetection, make this column T. otherwise, make this column F.
+          days_primary_to_secondary_pathogen <= .x & codetection == FALSE ~ TRUE & secondary_pathogen_ari_1a_first_swab == 1,
+          TRUE ~ FALSE
+        ),
+      # name the column secondary_pathogen_in_days_X
+      .names = "secondary_pathogen_symp_in_{.col}"
+    )
+  )  |>
+  select(-(days_7:days_180)) |>
+# if NA for codetection, it should be F
+  replace_na(list(codetection = FALSE)) |>
+    ### If there is a secondary pathogen within X days, make this column the name of the secondary illness. If not, just NA.
+    mutate(across(
+      starts_with("secondary_pathogen_symp_in_days_"),
+      ~ if_else(.x, secondary_pathogen_illness, NA_character_),
+      .names = "{.col}_illness"
+    )
+  ) |>
+  labelled::set_variable_labels(
+     secondary_pathogen_symp_in_days_7	= "Sympomatic secondary illness developed within 7 days",
+     secondary_pathogen_symp_in_days_14	= "Sympomatic secondary illness developed within 14 days",
+     secondary_pathogen_symp_in_days_30	= "Sympomatic secondary illness developed within 30 days",
+     secondary_pathogen_symp_in_days_60	= "Sympomatic secondary illness developed within 60 days",
+     secondary_pathogen_symp_in_days_90	= "Sympomatic secondary illness developed within 90 days",
+     secondary_pathogen_symp_in_days_180	= "Sympomatic secondary illness developed within 180 days",
+
+    secondary_pathogen_symp_in_days_7_illness	= "Type of sympomatic secondary illness developed within 7 days",
+    secondary_pathogen_symp_in_days_14_illness	= "Type of sympomatic secondary illness developed within 14 days",
+    secondary_pathogen_symp_in_days_30_illness	= "Type of sympomatic secondary illness developed within 30 days",
+    secondary_pathogen_symp_in_days_60_illness	= "Type of sympomatic secondary illness developed within 60 days",
+    secondary_pathogen_symp_in_days_90_illness	= "Type of sympomatic secondary illness developed within 90 days",
+    secondary_pathogen_symp_in_days_180_illness	= "Type of sympomatic secondary illness developed within 180 days"
+)
+```
+
+
 ## Handle cases of primary infection with multiple secondary infections
+
+Now we only want one row for each primary infection, no matter how many secondary infections there are. If there are multiple secondary infections within a time interval, concatenate the infections, e.g. "flu_a_pos, sars_cov_2_pos"
 
 ```{r}
 primary_one_row_secondary <- 
@@ -334,24 +449,15 @@ primary_one_row_secondary <-
     ),
     
     .groups = "drop"
-  )  
+  )
+```
 
+
+```{r}
+# Make one column per possible secondary pathogen with an indicator of whether the primary pathogen had that pathogen, e.g. secondary_pathogen_illness_days_180_sars_cov_2_pos \in {0,1}. Note this is dropping primary infections with no secondary infection, so we need to add those back in.
 primary_one_row_secondary_each_col <- 
   all_secondary_infections |>
-  mutate(value = 1) |> 
-  pivot_wider(
-    id_cols = c(ptid, primary_pathogen_illness, primary_pathogen_illness_start_dt),
-    names_from = secondary_pathogen_in_days_14_illness,
-    names_prefix = "secondary_pathogen_illness_days_14_",
-    values_from = value,
-    values_fn = max,
-    values_fill = 0
-  )  |>
-  select(-ends_with("NA"))
-
-primary_one_row_secondary_each_col <- 
-  all_secondary_infections |>
-  
+  filter(codetection == F) |>
   # 1. Pivot *long* across all the windows
   pivot_longer(
     cols = matches("^secondary_pathogen_in_days_\\d+_illness$"),
@@ -367,113 +473,247 @@ primary_one_row_secondary_each_col <-
   
   # 2. Pivot *wide* to make pathogen × window columns
   pivot_wider(
-    id_cols = c(ptid, primary_pathogen_illness, primary_pathogen_illness_start_dt),
+    id_cols = c(ptid, primary_pathogen_illness, primary_pathogen_illness_start_dt, primary_pathogen_ari_1a_first_swab,
+                primary_pathogen_ari_1a_ever),
     names_from = c(window, pathogen),
     names_sep = "_",
     names_prefix = "secondary_pathogen_illness_",
     values_from = value,
     values_fn = max,
     values_fill = 0
-  ) 
+  )  |>
+  # Add back in all the primary infections with no secondary infection
+  right_join(primary_one_row_secondary |> select(ptid, starts_with("primary_pathogen"))) |>
+  # then replace all the missing values with 0
+  mutate(across(starts_with("secondary_pathogen_illness"),
+                ~ replace_na(., 0))) |>
+  arrange(ptid, primary_pathogen_illness_start_dt) |>
+  # Add in N for each time window (N=number of illnesses) by summing all the indicator columns
+  mutate(secondary_pathogen_illness_days_7_N = rowSums(across(starts_with("secondary_pathogen_illness_days_7_"))),
+         secondary_pathogen_illness_days_14_N = rowSums(across(starts_with("secondary_pathogen_illness_days_14_"))),
+         secondary_pathogen_illness_days_30_N = rowSums(across(starts_with("secondary_pathogen_illness_days_30_"))),
+         secondary_pathogen_illness_days_60_N = rowSums(across(starts_with("secondary_pathogen_illness_days_60_"))),
+         secondary_pathogen_illness_days_90_N = rowSums(across(starts_with("secondary_pathogen_illness_days_90_"))),
+         secondary_pathogen_illness_days_180_N = rowSums(across(starts_with("secondary_pathogen_illness_days_180_"))),
+         )
+
+
 ```
 
-
-## Descriptives
+## Repeat for symptomatic secondary infections
 
 ```{r}
+primary_one_row_symp_secondary_each_col <- 
+  symp_secondary_infections |>
+    filter(codetection == F) |>
+  # 1. Pivot *long* across all the windows
+  pivot_longer(
+    cols = matches("^secondary_pathogen_symp_in_days_\\d+_illness$"),
+    names_to = c("window"),
+    names_pattern = "secondary_pathogen_symp_in_(days_\\d+)_illness",
+    values_to = "pathogen"
+  ) |>
+  
+  # remove rows where pathogen is NA
+  filter(!is.na(pathogen)) |>
+  
+  mutate(value = 1) |> 
+  
+  # 2. Pivot *wide* to make pathogen × window columns
+  pivot_wider(
+    id_cols = c(ptid, primary_pathogen_illness, primary_pathogen_illness_start_dt, primary_pathogen_ari_1a_first_swab,
+                primary_pathogen_ari_1a_ever),
+    names_from = c(window, pathogen),
+    names_sep = "_",
+    names_prefix = "secondary_pathogen_symp_illness_",
+    values_from = value,
+    values_fn = max,
+    values_fill = 0
+  )  |>
+  # Add back in all the primary infections with no symptomatic secondary infection
+  right_join(primary_one_row_secondary |> select(ptid, starts_with("primary_pathogen"))) |>
+  # then replace all the missing values with 0
+  mutate(across(starts_with("secondary_pathogen_symp_illness"),
+                ~ replace_na(., 0))) |>
+  arrange(ptid, primary_pathogen_illness_start_dt) |>
+  # Add in N for each time window (N=number of sympomatic illnesses) by summing all the indicator columns
+  mutate(secondary_pathogen_illness_days_7_N = rowSums(across(starts_with("secondary_pathogen_symp_illness_days_7_"))),
+         secondary_pathogen_illness_days_14_N = rowSums(across(starts_with("secondary_pathogen_symp_illness_days_14_"))),
+         secondary_pathogen_illness_days_30_N = rowSums(across(starts_with("secondary_pathogen_symp_illness_days_30_"))),
+         secondary_pathogen_illness_days_60_N = rowSums(across(starts_with("secondary_pathogen_symp_illness_days_60_"))),
+         secondary_pathogen_illness_days_90_N = rowSums(across(starts_with("secondary_pathogen_symp_illness_days_90_"))),
+         secondary_pathogen_illness_days_180_N = rowSums(across(starts_with("secondary_pathogen_symp_illness_days_180_"))),
+         )
+
+```
+
+# Descriptives
+
+```{r}
+## define custom test
+fisher.test.simulate.p.values <- function(data, variable, by, ...) {
+  result <- list()
+  test_results <- stats::fisher.test(data[[variable]], data[[by]], simulate.p.value = TRUE)
+  result$p <- test_results$p.value
+  result$test <- test_results$method
+  result
+}
+```
+
+```{r eval=F}
 primary_one_row_secondary |>
   filter(primary_pathogen_ari_1a_first_swab == T) |>
   select(primary_pathogen_illness, starts_with("secondary")) |>
-  tbl_summary(by="primary_pathogen_illness")
+  tbl_summary(by="primary_pathogen_illness"
+) |>
+  bold_labels() |> # this applies the custom test to all categorical variables)
+  add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values"))
+```
 
+### Secondary illness type by primary pathogen
+
+Includes all primary infections (asymptomatic and symptomatic) and all secondary infections (asymptomatic and symptomatic)
+
+#### Number of pathogens
+
+```{r}
 primary_one_row_secondary_each_col |>
   select(-ptid, -ends_with("dt")) |>
-  tbl_summary(by="primary_pathogen_illness") |>
+  mutate(primary_pathogen_illness = fct_infreq(primary_pathogen_illness)) |>
+  select(primary_pathogen_illness,
+        ends_with("_N")
+            ) |>
+  tbl_summary(by=primary_pathogen_illness) |>
   bold_labels() |>
-  add_p()
-  
+  add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables)
+  bold_p()
+```
+
+#### Types of pathogens
+
+```{r}
+primary_one_row_secondary_each_col |>
+  select(-ptid, -ends_with("dt"), -ends_with("_N")) |>
+  mutate(primary_pathogen_illness = fct_infreq(primary_pathogen_illness)) |>
+  select(primary_pathogen_illness,
+        starts_with("secondary_pathogen_illness_days_7"),
+        starts_with("secondary_pathogen_illness_days_14"),
+    starts_with("secondary_pathogen_illness_days_30"),
+    starts_with("secondary_pathogen_illness_days_60"),
+      starts_with("secondary_pathogen_illness_days_90"),
+         starts_with("secondary_pathogen_illness_days_180")) |>
+  tbl_summary(by="primary_pathogen_illness"
+            ) |>
+  bold_labels() |>
+  add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables)
+  bold_p()
+```
+
+## Symptomatic secondary infections only
+
+#### Number of pathogens
+
+```{r}
+primary_one_row_symp_secondary_each_col |>
+  select(-ptid, -ends_with("dt")) |>
+  mutate(primary_pathogen_illness = fct_infreq(primary_pathogen_illness)) |>
+  select(primary_pathogen_illness,
+        ends_with("_N")
+            ) |>
+  tbl_summary(by=primary_pathogen_illness) |>
+  bold_labels() |>
+  add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables)
+  bold_p()
+```
+
+#### Types of pathogens
+
+```{r}
+primary_one_row_symp_secondary_each_col |>
+  select(-ptid, -ends_with("dt"), -ends_with("_N")) |>
+  mutate(primary_pathogen_illness = fct_infreq(primary_pathogen_illness)) |>
+  select(primary_pathogen_illness,
+        starts_with("secondary_pathogen_symp_illness_days_7"),
+        starts_with("secondary_pathogen_symp_illness_days_14"),
+    starts_with("secondary_pathogen_symp_illness_days_30"),
+    starts_with("secondary_pathogen_symp_illness_days_60"),
+      starts_with("secondary_pathogen_symp_illness_days_90"),
+         starts_with("secondary_pathogen_symp_illness_days_180")) |>
+  tbl_summary(by="primary_pathogen_illness"
+            ) |>
+  bold_labels() |>
+  add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables)
+  bold_p()
 ```
 
 
+## Symptomatic primary and sympomatic secondary infections only 
+
+#### Number of pathogens
+
+```{r}
+primary_one_row_symp_secondary_each_col |>
+  filter(primary_pathogen_ari_1a_first_swab == 1) |>
+  select(-ptid, -ends_with("dt")) |>
+  mutate(primary_pathogen_illness = fct_infreq(primary_pathogen_illness)) |>
+  select(primary_pathogen_illness,
+        ends_with("_N")
+            ) |>
+  tbl_summary(by=primary_pathogen_illness) |>
+  bold_labels() |>
+  add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables)
+  bold_p()
+```
+
+#### Types of pathogens
+
+```{r}
+primary_one_row_symp_secondary_each_col |>
+  filter(primary_pathogen_ari_1a_first_swab == 1) |>
+  select(-ptid, -ends_with("dt"), -ends_with("_N")) |>
+  mutate(primary_pathogen_illness = fct_infreq(primary_pathogen_illness)) |>
+  select(primary_pathogen_illness,
+        starts_with("secondary_pathogen_symp_illness_days_7"),
+        starts_with("secondary_pathogen_symp_illness_days_14"),
+    starts_with("secondary_pathogen_symp_illness_days_30"),
+    starts_with("secondary_pathogen_symp_illness_days_60"),
+      starts_with("secondary_pathogen_symp_illness_days_90"),
+         starts_with("secondary_pathogen_symp_illness_days_180")) |>
+  tbl_summary(by="primary_pathogen_illness"
+            ) |>
+  bold_labels() |>
+  add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables)
+  bold_p()
+```
+
+# Visualization of secondary infections
+
 ```{r}
 all_secondary_infections |>
-  count(secondary_pathogen_illness)
-
-# Subset to only *symptomatic* primary infections
-symp_primary_infections <-
-  all_secondary_infections |>
-  filter(primary_pathogen_ari_1a_first_swab == 1)
-
-symp_primary_infections |>
+  filter(codetection == F) |>
   ggplot(aes(days_primary_to_secondary_pathogen, fill=secondary_pathogen_illness)) +
   geom_histogram() +
-  facet_wrap(~primary_pathogen_illness) +
-  theme_bw()
+  facet_wrap(~primary_pathogen_illness) + 
+  theme_bw() +
+  scale_fill_manual(values=c("#1F77B4", "#FF7F0E", "#2CA02C",
+                             "#D62728", "#9467BD", "#8C564B",
+                             "#E377C2", "#7F7F7F", "#BCBD22", 
+                             "#17BECF", "#AEC7E8",
+                             "#FFBB78", "#98DF8A","darkblue"))
 ```
 
 ```{r}
 all_secondary_infections |>
-  select(primary_pathogen_illness,
-         primary_pathogen_illness_episode_n,
-         primary_pathogen_ari_1a_ever,
-         primary_pathogen_ari_1a_first_swab,
-         primary_pathogen_patient_episode_n,
-         days_primary_to_secondary_pathogen,
-         codetection:secondary_pathogen_in_days_180_illness
-         ) |>
-  mutate(across(matches("^secondary_pathogen_in_days_.*_illness$"),
-                ~ replace_na(., "None"))) |>
-    mutate(primary_pathogen_illness = fct_infreq(primary_pathogen_illness)) |>
-  tbl_summary(by=primary_pathogen_illness, sort = all_categorical() ~ "frequency") |>
-  bold_labels()
-```
-
-```{r}
-symp_primary_infections |>
-  select(primary_pathogen_illness,
-         # primary_pathogen_illness_episode_n,
-         # primary_pathogen_ari_1a_ever,
-         # primary_pathogen_ari_1a_first_swab,
-         primary_pathogen_patient_episode_n,
-         days_primary_to_secondary_pathogen,
-         codetection:secondary_pathogen_in_days_180_illness,
-         secondary_pathogen_illness,
-         secondary_pathogen_ari_1a_ever,
-         secondary_pathogen_ari_1a_first_swab
-         ) |>
-  mutate(across(matches("^secondary_pathogen_in_days_.*_illness$"),
-                ~ replace_na(., "None"))) |>
-  mutate(primary_pathogen_illness = fct_infreq(primary_pathogen_illness)) |>
-  tbl_summary(by=primary_pathogen_illness,
-              missing="no", sort = all_categorical() ~ "frequency")
-```
-
-
-```{r}
-symp_primary_infections |>
-  filter(secondary_pathogen_in_days_7 == T) |>
-  count(primary_pathogen_illness, secondary_pathogen_illness) |>
-  arrange(desc(n))
-```
-
-```{r}
-all_secondary_infections |>
-   mutate(across(matches("^secondary_pathogen_in_days_.*_illness$"),
-                ~ replace_na(., "None"))) |>
-  select(ptid, )
-  ggplot(aes())
-```
-
-```{r}
-head(all_secondary_infections, n=50) |>
-  gt()
-```
-
-
-
-```{r}
-all_secondary_infections 
-
+  filter(codetection == F) |>
+  ggplot(aes(primary_pathogen_illness_start_dt, fill=secondary_pathogen_illness)) +
+  geom_histogram() +
+  facet_wrap(~primary_pathogen_illness) + 
+  theme_bw() +
+  scale_fill_manual(values=c("#1F77B4", "#FF7F0E", "#2CA02C",
+                             "#D62728", "#9467BD", "#8C564B",
+                             "#E377C2", "gray10", "#BCBD22", 
+                             "#17BECF", "#AEC7E8",
+                             "#FFBB78", "#98DF8A","darkblue"))
 ```
 
 
