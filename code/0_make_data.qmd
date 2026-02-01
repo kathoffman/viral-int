@@ -5,6 +5,8 @@ format:
     code-fold: true
     code-summary: "Show code"
     df_print: kable
+    toc: true
+    toc-depth: 3
 editor: source
 ---
 
@@ -15,15 +17,23 @@ knitr::opts_chunk$set(echo = T, warning=F, message=F)
 ```
 
 ```{r}
-pacman::p_load(tidyverse, lubridate, data.table, RCurl, 
-               conflicted,         # Handles naming conflicts between packages
-               waldo, arsenal,     # Useful for testing, comparison, and data wrangling
-               survival, survminer, # Used for survival analysis and plotting
-               janitor, GGally,     # Used for data cleaning and visualization
+pacman::p_load(tidyverse,
+               lubridate,
+               data.table,
+               RCurl, 
+               conflicted, # Handles naming conflicts between packages
+               waldo, 
+               arsenal,  # Useful for testing, comparison, and data wrangling
+               survival, 
+               survminer, # Used for survival analysis and plotting
+               janitor, 
+               GGally,     # Used for data cleaning and visualization
                # tidylog,
-               sas7bdat,   # Log transformations and SAS file support
-               gt, gtsummary,      # Used for summarizing data and creating tables
-               furrr,   future,            # Parallelization
+               sas7bdat, # Log transformations and SAS file support
+               gt,
+               gtsummary, # Used for summarizing data and creating tables
+               furrr,  
+               future,            # Parallelization
                gee, broom)          # Generalized estimating equations and tidying model results
 
 plan(multisession)
@@ -35,7 +45,9 @@ conflict_prefer_all("tidylog")
 conflicts_prefer(dplyr::filter)
 ```
 
-## Read in swab data
+
+
+## Read in and resave swab data
 
 Minor cleaning.
 
@@ -55,14 +67,57 @@ saveRDS(dat_swab, file=here::here("data/derived/flat_files/dat_swab.rds"))
 ```
 
 ```{r}
-dat_dem_vars <- read_rds(here::here("data/derived/flat_files/dat_dem_vars.rds"))
+dat_swab_dm_clean <- read_rds(here::here("data/derived/flat_files/dat_swab.rds"))
+```
 
-dat_swab <- read_rds(here::here("data/derived/flat_files/dat_swab.rds"))
+## Read in necessary SAS files from Datamart.
+
+```{r}
+# Set the directory for reading in raw data
+dd <- "data/source/December 13 DataMart"
+# Load demographics data and clean up necessary columns
+
+# Read the Demographics dataset from the SAS file (.sas7bdat) and convert date of birth (dob) to Date format
+dat_dem_dm <- read.sas7bdat(here::here(dd, "Demographics.sas7bdat")) |> 
+  mutate(dob = sas_numeric_to_date(dob))  # Convert SAS numeric date to R Date format
+
+# Read the Withdrawal dataset from the SAS file (.sas7bdat)
+dat_wd_dm <- read.sas7bdat(here::here(dd, "Withdrawal.sas7bdat")) |> 
+  # Select relevant columns: ptid (patient ID), withdrawal_date, and withdrawal_reason
+  select(ptid, withdrawal_date, withdrawal_reason) |> 
+  # Convert the SAS numeric date for withdrawal to an R Date object
+  mutate(withdrawal_date = sas_numeric_to_date(withdrawal_date))
+
+### Extract enrollment from all who were officially enrolled in the study
+
+# Read the Enrollment dataset from a SAS file (.sas7bdat)
+dat_enrollment <- sas7bdat::read.sas7bdat(here::here(dd,"Enrollment.sas7bdat")) |> 
+  # Convert SAS numeric dates (blood_bl_date and enrolled_date) to actual Date objects
+  mutate(
+    blood_bl_date = sas_numeric_to_date(blood_bl_date),  # Convert blood baseline date
+    enrolled_date = sas_numeric_to_date(enrolled_date)   # Convert enrollment date
+  ) |> 
+  # Filter the data to keep only those who were officially enrolled in the study (enrolled == 1)
+  filter(enrolled == 1) |> 
+  # Select relevant columns: patient ID (ptid), enrollment date, and baseline blood draw date
+  select(ptid, enrolled_date, blood_bl_date)
+
+# Join the demographics data with enrollment, swab, household, and withdrawal data
+dat_dem_enrl <- dat_dem_dm |> 
+  inner_join(dat_enrollment) |>  # Only keep records that match in the enrollment data (N=3578)
+  inner_join(dat_swab_dm_clean |> distinct(ptid)) |>  # Only include participants who have swab data (don't include those who never swabbed)
+  left_join(dat_wd_dm)  # Join withdrawal data
+
+dat_swab <-
+  dat_swab_dm_clean |>
+  filter(ptid %in% dat_dem_enrl$ptid)
 ```
 
 # Data cleaning
 
-## Classify all the swabs as positive vs. negative
+## Classify all the Open Array (OA) swabs as positive vs. negative
+
+TO DO: Change these to be the same classifications as Chintya's project
 
 Viruses classified so far (positive or inconclusive = positive):
 
@@ -93,42 +148,66 @@ Group the same way as Chintya did (e.g. Rhinovirus and Enterovirus together, all
 # Need to add in Flu types (H1N1 etc.)
 dat_swab_minimum <- 
   dat_swab |>
-  mutate(sars_cov_2_pos = case_when(sars_cov_2_all %in% 1:2 ~ 1,
+  filter(oa_elig_sx == 1) |>
+  mutate(oa_sars_cov_2_pos = case_when(oa_sars_cov_2 %in% 1:2 ~ 1,
                                     TRUE ~ 0),
-         rsv_pos = case_when(rsv_a_all %in% 1:2  | rsv_b_all %in% 1:2 ~ 1,
+         oa_rsv_pos = case_when(oa_rsv_a %in% 1:2 ~ 1,
+                             oa_rsv_b %in% 1:2 ~ 1,
                              TRUE ~ 0),
-         flu_a_pos = case_when(flu_a_all  %in% 1:2 ~ 1,
-                               T ~ 0),
-         flu_b_pos = case_when(flu_b_all  %in% 1:2 ~ 1,
-                               T ~ 0),
-         hmpv_pos = case_when(oa_hmpv %in% 1:2 ~ 1, #  Human Metapneumovirus (hMPV)
-                               T ~ 0),
-         c_m_pneumo_pos = case_when(oa_c_m_pneumo %in% 1:2 ~ 1, # Chlamydophila pneumoniae or Mycoplasma pneumoniae detection 
-                               T ~ 0),
-         s_pneumo = case_when(oa_s_pneumo %in% 1:2 ~ 1, # 
-                               T ~ 0),
-         ev_pan_pos = case_when(oa_ev_pan %in% 1:2 ~ 1, # Human Enterovirus
-                               T ~ 0),
-         oa_ev_d68_pos = case_when(oa_ev_d68 %in% 1:2 ~ 1, # Human Enterovirus
-                               T ~ 0),
-         hpiv1_hpiv2_pos = case_when(oa_hpiv1_hpiv2 %in% 1:2 ~ 1,
-                               T ~ 0),
-         hpiv3_hpiv4_pos = case_when(oa_hpiv3_hpiv4 %in% 1:2 ~ 1,
-                               T ~ 0),
-         rhinovirus_pos = case_when(oa_rv_1of2 %in% 1:2 ~ 1,
+         # flu_a_pos = case_when(oa_flu_a_pan  %in% 1:2 ~ 1,
+         #                        TRUE ~ 0),
+         # flu_a_h1_pos = case_when(oa_flu_a_h1   %in% 1:2 ~ 1,
+         #                        TRUE ~ 0),
+         # flu_a_h3_pos = case_when(oa_flu_a_h3   %in% 1:2 ~ 1,
+         #                        TRUE ~ 0),
+         # flu_b_pos = case_when(oa_flu_b_pan  %in% 1:2 ~ 1,
+         #                        TRUE ~ 0),
+         oa_flu_pos = case_when(oa_flu_a_pan  %in% 1:2 ~ 1,
+                             oa_flu_a_h1   %in% 1:2 ~ 1,
+                             oa_flu_a_h3   %in% 1:2 ~ 1,
+                             oa_flu_b_pan  %in% 1:2 ~ 1,
+                                TRUE ~ 0),
+         oa_hmpv_pos = case_when(oa_hmpv %in% 1:2 ~ 1, #  Human Metapneumovirus (hMPV)
+                                TRUE ~ 0),
+         # c_m_pneumo_pos = case_when(oa_c_m_pneumo %in% 1:2 ~ 1, # Chlamydophila pneumoniae or Mycoplasma pneumoniae detection 
+         #                        TRUE ~ 0),
+         # s_pneumo = case_when(oa_s_pneumo %in% 1:2 ~ 1, # 
+         #                       TRUE ~ 0),
+         # ev_pos = case_when(oa_ev_pan %in% 1:2 ~ 1, # Human Enterovirus
+         #                    oa_ev_d68 %in% 1:2 ~ 1,
+         #                    TRUE ~ 0),
+         # ev_pan_pos = case_when(oa_ev_pan %in% 1:2 ~ 1, # Human Enterovirus
+         #                      T ~ 0),
+         # oa_ev_d68_pos = case_when(oa_ev_d68 %in% 1:2 ~ 1, # Human Enterovirus
+         #                       T ~ 0),
+         oa_hpiv_pos = case_when(oa_hpiv1_hpiv2 %in% 1:2 ~ 1,
+                              oa_hpiv3_hpiv4 %in% 1:2 ~ 1,
+                                TRUE ~ 0),
+         # hpiv1_hpiv2_pos = case_when(oa_hpiv1_hpiv2 %in% 1:2 ~ 1,
+         #                        TRUE ~ 0),
+         # hpiv3_hpiv4_pos = case_when(oa_hpiv3_hpiv4 %in% 1:2 ~ 1,
+         #                        TRUE ~ 0),
+         oa_hrv_ev_pos = case_when(oa_rv_1of2 %in% 1:2 ~ 1,
                                    oa_rv_2of2 %in% 1:2 ~ 1,
                                    TRUE ~ 0),
-         
-         oa_cov_nl63_pos = case_when(oa_cov_nl63 %in% 1:2 ~ 1,
-                                     TRUE ~ 0),
-         oa_cov_oc43_pos = case_when(oa_cov_oc43 %in% 1:2 ~ 1,
-                                     TRUE ~ 0),
-         
-         oa_cov_hku1_pos = case_when(oa_cov_hku1 %in% 1:2 ~ 1,
-                                     TRUE ~ 0),
-           
-          oa_cov_oc43_pos = case_when(oa_cov_oc43 %in% 1:2 ~ 1,
-                                     TRUE ~ 0)
+         oa_human_cov_pos = case_when(oa_cov_nl63 %in% 1:2 ~ 1,
+                                      oa_cov_oc43 %in% 1:2 ~ 1,
+                                      oa_cov_hku1 %in% 1:2 ~ 1,
+                                      oa_cov_oc43 %in% 1:2 ~ 1,
+                                      TRUE ~ 0 ),
+         oa_adv_pos = case_when(oa_adv_1of2 %in% 1:2 ~ 1,
+                                oa_adv_2of2 %in% 1:2 ~ 1,
+                                TRUE ~ 0)
+         # oa_cov_nl63_pos = case_when(oa_cov_nl63 %in% 1:2 ~ 1,
+         #                             TRUE ~ 0),
+         # oa_cov_oc43_pos = case_when(oa_cov_oc43 %in% 1:2 ~ 1,
+         #                             TRUE ~ 0),
+         # 
+         # oa_cov_hku1_pos = case_when(oa_cov_hku1 %in% 1:2 ~ 1,
+         #                             TRUE ~ 0),
+         #   
+         #  oa_cov_oc43_pos = case_when(oa_cov_oc43 %in% 1:2 ~ 1,
+         #                             TRUE ~ 0)
          
          ) |>
   select(ptid, swab_dt, cli_1:asx_cli_ari_ili,
@@ -350,56 +429,6 @@ all_secondary_infections <- all_secondary_infections_tmp |>
 )
 ```
 
-### Redo for symptomatic secondary infections
-
-```{r}
-# Add additional summary information to the secondary infections
-symp_secondary_infections <- all_secondary_infections_tmp |>
-  # first, make day thresholds to check for illnesses. these are just dummy variables so we can "map" across them using mutate(across(...))
-  mutate(days_7 = 7,
-         days_14 = 14,
-         days_30 = 30,
-         days_60 = 60,
-         days_90 = 90,
-         days_180 = 180,
-  # then, create indicator columns for whether the days_primary_to_secondary pathogen is within a certain number of days using each of these "days" thresholds
-    across(
-      days_7:days_180,
-      ~ case_when(
-        # if the days_primary_to_secondary_pathogen < X (e.g. 7), and its not a codetection, make this column T. otherwise, make this column F.
-          days_primary_to_secondary_pathogen <= .x & codetection == FALSE ~ TRUE & secondary_pathogen_ari_1a_first_swab == 1,
-          TRUE ~ FALSE
-        ),
-      # name the column secondary_pathogen_in_days_X
-      .names = "secondary_pathogen_symp_in_{.col}"
-    )
-  )  |>
-  select(-(days_7:days_180)) |>
-# if NA for codetection, it should be F
-  replace_na(list(codetection = FALSE)) |>
-    ### If there is a secondary pathogen within X days, make this column the name of the secondary illness. If not, just NA.
-    mutate(across(
-      starts_with("secondary_pathogen_symp_in_days_"),
-      ~ if_else(.x, secondary_pathogen_illness, NA_character_),
-      .names = "{.col}_illness"
-    )
-  ) |>
-  labelled::set_variable_labels(
-     secondary_pathogen_symp_in_days_7	= "Sympomatic secondary illness developed within 7 days",
-     secondary_pathogen_symp_in_days_14	= "Sympomatic secondary illness developed within 14 days",
-     secondary_pathogen_symp_in_days_30	= "Sympomatic secondary illness developed within 30 days",
-     secondary_pathogen_symp_in_days_60	= "Sympomatic secondary illness developed within 60 days",
-     secondary_pathogen_symp_in_days_90	= "Sympomatic secondary illness developed within 90 days",
-     secondary_pathogen_symp_in_days_180	= "Sympomatic secondary illness developed within 180 days",
-
-    secondary_pathogen_symp_in_days_7_illness	= "Type of sympomatic secondary illness developed within 7 days",
-    secondary_pathogen_symp_in_days_14_illness	= "Type of sympomatic secondary illness developed within 14 days",
-    secondary_pathogen_symp_in_days_30_illness	= "Type of sympomatic secondary illness developed within 30 days",
-    secondary_pathogen_symp_in_days_60_illness	= "Type of sympomatic secondary illness developed within 60 days",
-    secondary_pathogen_symp_in_days_90_illness	= "Type of sympomatic secondary illness developed within 90 days",
-    secondary_pathogen_symp_in_days_180_illness	= "Type of sympomatic secondary illness developed within 180 days"
-)
-```
 
 
 ## Handle cases of primary infection with multiple secondary infections
@@ -500,69 +529,27 @@ primary_one_row_secondary_each_col <-
 
 ```
 
-## Repeat for symptomatic secondary infections
-
-```{r}
-primary_one_row_symp_secondary_each_col <- 
-  symp_secondary_infections |>
-    filter(codetection == F) |>
-  # 1. Pivot *long* across all the windows
-  pivot_longer(
-    cols = matches("^secondary_pathogen_symp_in_days_\\d+_illness$"),
-    names_to = c("window"),
-    names_pattern = "secondary_pathogen_symp_in_(days_\\d+)_illness",
-    values_to = "pathogen"
-  ) |>
-  
-  # remove rows where pathogen is NA
-  filter(!is.na(pathogen)) |>
-  
-  mutate(value = 1) |> 
-  
-  # 2. Pivot *wide* to make pathogen × window columns
-  pivot_wider(
-    id_cols = c(ptid, primary_pathogen_illness, primary_pathogen_illness_start_dt, primary_pathogen_ari_1a_first_swab,
-                primary_pathogen_ari_1a_ever),
-    names_from = c(window, pathogen),
-    names_sep = "_",
-    names_prefix = "secondary_pathogen_symp_illness_",
-    values_from = value,
-    values_fn = max,
-    values_fill = 0
-  )  |>
-  # Add back in all the primary infections with no symptomatic secondary infection
-  right_join(primary_one_row_secondary |> select(ptid, starts_with("primary_pathogen"))) |>
-  # then replace all the missing values with 0
-  mutate(across(starts_with("secondary_pathogen_symp_illness"),
-                ~ replace_na(., 0))) |>
-  arrange(ptid, primary_pathogen_illness_start_dt) |>
-  # Add in N for each time window (N=number of sympomatic illnesses) by summing all the indicator columns
-  mutate(secondary_pathogen_illness_days_7_N = rowSums(across(starts_with("secondary_pathogen_symp_illness_days_7_"))),
-         secondary_pathogen_illness_days_14_N = rowSums(across(starts_with("secondary_pathogen_symp_illness_days_14_"))),
-         secondary_pathogen_illness_days_30_N = rowSums(across(starts_with("secondary_pathogen_symp_illness_days_30_"))),
-         secondary_pathogen_illness_days_60_N = rowSums(across(starts_with("secondary_pathogen_symp_illness_days_60_"))),
-         secondary_pathogen_illness_days_90_N = rowSums(across(starts_with("secondary_pathogen_symp_illness_days_90_"))),
-         secondary_pathogen_illness_days_180_N = rowSums(across(starts_with("secondary_pathogen_symp_illness_days_180_"))),
-         )
-
-```
 
 # Descriptives
 
 ```{r}
 ## define custom test
 fisher.test.simulate.p.values <- function(data, variable, by, ...) {
-  result <- list()
-  test_results <- stats::fisher.test(data[[variable]], data[[by]], simulate.p.value = TRUE)
-  result$p <- test_results$p.value
-  result$test <- test_results$method
-  result
+  test_results <- stats::fisher.test(
+    data[[variable]],
+    data[[by]],
+    simulate.p.value = TRUE
+  )
+
+  tibble::tibble(
+    p.value = test_results$p.value,
+    method = test_results$method
+  )
 }
 ```
 
 ```{r eval=F}
 primary_one_row_secondary |>
-  filter(primary_pathogen_ari_1a_first_swab == T) |>
   select(primary_pathogen_illness, starts_with("secondary")) |>
   tbl_summary(by="primary_pathogen_illness"
 ) |>
@@ -609,82 +596,6 @@ primary_one_row_secondary_each_col |>
   bold_p()
 ```
 
-## Symptomatic secondary infections only
-
-#### Number of pathogens
-
-```{r}
-primary_one_row_symp_secondary_each_col |>
-  select(-ptid, -ends_with("dt")) |>
-  mutate(primary_pathogen_illness = fct_infreq(primary_pathogen_illness)) |>
-  select(primary_pathogen_illness,
-        ends_with("_N")
-            ) |>
-  tbl_summary(by=primary_pathogen_illness) |>
-  bold_labels() |>
-  add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables)
-  bold_p()
-```
-
-#### Types of pathogens
-
-```{r}
-primary_one_row_symp_secondary_each_col |>
-  select(-ptid, -ends_with("dt"), -ends_with("_N")) |>
-  mutate(primary_pathogen_illness = fct_infreq(primary_pathogen_illness)) |>
-  select(primary_pathogen_illness,
-        starts_with("secondary_pathogen_symp_illness_days_7"),
-        starts_with("secondary_pathogen_symp_illness_days_14"),
-    starts_with("secondary_pathogen_symp_illness_days_30"),
-    starts_with("secondary_pathogen_symp_illness_days_60"),
-      starts_with("secondary_pathogen_symp_illness_days_90"),
-         starts_with("secondary_pathogen_symp_illness_days_180")) |>
-  tbl_summary(by="primary_pathogen_illness"
-            ) |>
-  bold_labels() |>
-  add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables)
-  bold_p()
-```
-
-
-## Symptomatic primary and sympomatic secondary infections only 
-
-#### Number of pathogens
-
-```{r}
-primary_one_row_symp_secondary_each_col |>
-  filter(primary_pathogen_ari_1a_first_swab == 1) |>
-  select(-ptid, -ends_with("dt")) |>
-  mutate(primary_pathogen_illness = fct_infreq(primary_pathogen_illness)) |>
-  select(primary_pathogen_illness,
-        ends_with("_N")
-            ) |>
-  tbl_summary(by=primary_pathogen_illness) |>
-  bold_labels() |>
-  add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables)
-  bold_p()
-```
-
-#### Types of pathogens
-
-```{r}
-primary_one_row_symp_secondary_each_col |>
-  filter(primary_pathogen_ari_1a_first_swab == 1) |>
-  select(-ptid, -ends_with("dt"), -ends_with("_N")) |>
-  mutate(primary_pathogen_illness = fct_infreq(primary_pathogen_illness)) |>
-  select(primary_pathogen_illness,
-        starts_with("secondary_pathogen_symp_illness_days_7"),
-        starts_with("secondary_pathogen_symp_illness_days_14"),
-    starts_with("secondary_pathogen_symp_illness_days_30"),
-    starts_with("secondary_pathogen_symp_illness_days_60"),
-      starts_with("secondary_pathogen_symp_illness_days_90"),
-         starts_with("secondary_pathogen_symp_illness_days_180")) |>
-  tbl_summary(by="primary_pathogen_illness"
-            ) |>
-  bold_labels() |>
-  add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables)
-  bold_p()
-```
 
 # Visualization of secondary infections
 
@@ -715,6 +626,357 @@ all_secondary_infections |>
                              "#17BECF", "#AEC7E8",
                              "#FFBB78", "#98DF8A","darkblue"))
 ```
+
+
+# Begin to make Cox PH model
+
+All times should be relative to the study start (June 1, 2022).
+
+First, create the enrollment times. We will filter out rows before enrollment. 
+
+```{r}
+study_start_date <- min(dat_dem_enrl$enrolled_date)
+study_end_date <- as.Date("2024-03-31")
+
+# I think we need to just have a study end date as the final tstop for now, and then we can go backwards from there
+base_ids <- dat_dem_enrl |>
+  mutate(age = as.numeric(enrolled_date - dob) / 365.25) |>
+  select(ptid, age, withdrawal_date) |>
+  mutate(
+    study_end_time = as.numeric(study_end_date - study_start_date),
+    withdrawal_end_time = as.numeric(withdrawal_date - study_start_date),
+    censoring_time = pmin(study_end_time, withdrawal_end_time, na.rm =
+                            T)
+  ) |>
+  select(ptid, age, censoring_time)
+```
+
+## Build a function to make the time-varying dataset for any exposure + outcome pathogen pair.
+
+```{r}
+make_intermediate_tv_data <- function(exposure_pathogen, days_to_positive){
+  
+  # create a dataset that has the times when participants turn positive, time when they stop being positive within 7, 14, etc. days
+  dat_for_tv_exposure_pathogen_tmp <- 
+    # again using the primary dataset
+    primary_one_row_secondary_each_col |>
+    # keep only the exposure pathogen of interest 
+    filter(primary_pathogen_illness == exposure_pathogen) |>
+    # now we only need the time that exposure illness epsiode began began
+    select(ptid, 
+           primary_pathogen_illness_start_dt) |>
+    # ### not used right now ### remove later "primary" infections of the same type -- we would only want those to be considered as the outcome when the outcome is sars-cov-2?????
+    #group_by(ptid) |>
+   # filter(primary_pathogen_illness_start_dt == min(primary_pathogen_illness_start_dt))
+    # compute time since positivity
+    mutate(time_start_positive = as.numeric(primary_pathogen_illness_start_dt - study_start_date),
+           time_end_since_positive = time_start_positive + days_to_positive
+           ) 
+  
+  # now, take that temporary data set with times and turn it into a long-form time-varying dataset that can be used for tmerge
+  # do each day time frame (7, 14, etc.) separately
+  dat_for_tv_exposure_pathogen <-
+    dat_for_tv_exposure_pathogen_tmp |>
+    select(ptid, 
+           time_start_positive,
+           time_end_since_positive) |>
+    pivot_longer(cols = c(time_start_positive,
+                          time_end_since_positive
+                        ),
+                 names_to = "start_or_end",
+                 values_to = "time"
+                   ) |>
+    mutate(tmp_disease_status = 
+             case_when(start_or_end == "time_start_positive" ~ 1,
+                       start_or_end == "time_end_since_positive" ~ 0,
+                       TRUE ~ 0)) |>
+    select(ptid, time, tmp_disease_status)
+  
+  
+dat_for_tv_exposure_pathogen_aug <- dat_for_tv_exposure_pathogen |>
+  # get one row per ptid
+  distinct(ptid) |>
+  mutate(
+    time = 0,
+    tmp_disease_status = 0
+  ) |>
+  bind_rows(dat_for_tv_exposure_pathogen) |>
+  arrange(ptid, time)
+
+  
+  return(dat_for_tv_exposure_pathogen_aug)
+  
+  }
+
+```
+
+
+```{r}
+make_tv_data <- function(exposure_pathogen, outcome_pathogen) {
+  
+  # We use the "primary infection" descriptive dataset to determine outcomes (which are secondary infections, but they will all be in our primary infection dataset)
+  dat_outcome_time <- 
+    primary_one_row_secondary_each_col |>
+    # only keep ptids that are in the base id cohort dataset
+    filter(ptid %in% base_ids$ptid) |>
+    # keep only the pathogen of interest, e.g. sars-cov-2
+    filter(primary_pathogen_illness == outcome_pathogen) |>
+    group_by(ptid) |>
+    # keep only the first instance of the pathogen of interest (so if they had 2 sars-cov-2 infections, just keep the first)
+    filter(primary_pathogen_illness_start_dt == min(primary_pathogen_illness_start_dt)) |>
+    # compute the time of the outcome relative to the study start date, since we are working on the calendar time scale
+    mutate(time_of_secondary_infection = as.numeric(primary_pathogen_illness_start_dt - study_start_date)) |>
+    select(ptid, time_of_secondary_infection, secondary_infection_illness_type = primary_pathogen_illness) |>
+    ungroup() |>
+    # everyone in this dataset has a infection event (we will add back in the rest of the cohort later)
+    mutate(event_secondary_infection = 1)
+  
+  dat_for_tmerge_base <-
+    base_ids |>
+    # add in the outcomes for those who have them
+    left_join(dat_outcome_time) |>
+    # their final followup time is the minimum time between censoring and (if applicable) time of infection
+    mutate(total_followup_time = pmin(censoring_time,
+                                      time_of_secondary_infection,
+                                      na.rm=T),
+           # if time of infection is less than the censoring time, event is 1. if censoring time less than infection time (or infection time is missing), event is 0.
+           event_secondary_infection = case_when(
+             censoring_time < time_of_secondary_infection ~ 0,
+             event_secondary_infection == 1 ~ 1,
+             TRUE ~ 0                   
+           )
+           )
+  
+  # Create the base dataset for subsequently using with tmerge
+  dat_tmerge_base <-
+    tmerge(dat_for_tmerge_base,
+           dat_for_tmerge_base,
+           id = ptid,
+           status = event(total_followup_time,
+                          event_secondary_infection))
+  
+  # check the enrollment date (so that we can correctly left truncate individuals pre-enrollment)
+  dat_for_tv_enrollment <- 
+    dat_dem_enrl |>
+    select(ptid, enrolled_date
+           ) |>
+    mutate(enrolled = 1) |>
+    mutate(time_start_enroll = as.numeric(enrolled_date - study_start_date))
+  
+  # create a time-varying enrollment variable that is NA before they're enrolled and 1 once they are enrolled.
+  dat_tmerge_enrollment <-
+    tmerge(dat_tmerge_base,
+         dat_for_tv_enrollment,
+         id = ptid,
+         enrollment = tdc(time_start_enroll, enrolled))
+  
+  dat_for_tv_exposure_pathogen_7d <- make_intermediate_tv_data(exposure_pathogen, days_to_positive = 7)
+  dat_for_tv_exposure_pathogen_14d <- make_intermediate_tv_data(exposure_pathogen, days_to_positive = 14)
+  dat_for_tv_exposure_pathogen_30d <- make_intermediate_tv_data(exposure_pathogen, days_to_positive = 30)
+  dat_for_tv_exposure_pathogen_60d <- make_intermediate_tv_data(exposure_pathogen, days_to_positive = 60)
+  dat_for_tv_exposure_pathogen_90d <- make_intermediate_tv_data(exposure_pathogen, days_to_positive = 90)
+  dat_for_tv_exposure_pathogen_180d <- make_intermediate_tv_data(exposure_pathogen, days_to_positive = 180)
+
+    dat_tmerge_pathogen_7d <-
+    tmerge(dat_tmerge_enrollment, dat_for_tv_exposure_pathogen_7d,
+         id = ptid,
+         primary_within_7d = tdc(time, tmp_disease_status)) 
+  
+  dat_tmerge_pathogen_14d <-
+    tmerge(dat_tmerge_pathogen_7d, dat_for_tv_exposure_pathogen_14d,
+         id = ptid,
+         primary_within_14d = tdc(time, tmp_disease_status)) 
+  
+  dat_tmerge_pathogen_30d <-
+    tmerge(dat_tmerge_pathogen_14d, dat_for_tv_exposure_pathogen_30d,
+         id = ptid,
+         primary_within_30d = tdc(time, tmp_disease_status)) 
+  
+  dat_tmerge_pathogen_60d <-
+    tmerge(dat_tmerge_pathogen_30d, dat_for_tv_exposure_pathogen_60d,
+         id = ptid,
+         primary_within_60d = tdc(time, tmp_disease_status)) 
+  
+  dat_tmerge_pathogen_90d <-
+    tmerge(dat_tmerge_pathogen_60d, dat_for_tv_exposure_pathogen_90d,
+         id = ptid,
+         primary_within_90d = tdc(time, tmp_disease_status)) 
+  
+  dat_tmerge_pathogen_180d <-
+    tmerge(dat_tmerge_pathogen_90d, dat_for_tv_exposure_pathogen_180d,
+         id = ptid,
+         primary_within_180d = tdc(time, tmp_disease_status)) 
+  
+  dat_tmerge_pathogen <- dat_tmerge_pathogen_180d |>
+    mutate(primary_pathogen_type = exposure_pathogen) |>
+    mutate(primary_within_7d = replace_na(primary_within_7d, 0),
+           primary_within_14d = replace_na(primary_within_14d, 0),
+           primary_within_30d = replace_na(primary_within_30d, 0),
+           primary_within_60d = replace_na(primary_within_60d, 0),
+           primary_within_90d = replace_na(primary_within_90d, 0),
+           primary_within_180d = replace_na(primary_within_180d, 0)
+           ) 
+  
+  dat_tv <- 
+    dat_tmerge_pathogen |>
+    drop_na(enrollment)
+  
+ # Reparameterize the data so that the indicators for "primary_within_*d" are mutually exclusive 
+windows <- c(
+  "primary_within_7d",
+  "primary_within_14d",
+  "primary_within_30d",
+  "primary_within_60d",
+  "primary_within_90d",
+  "primary_within_180d"
+)
+
+### This version of the dataset makes sure that the exposure indicators by time period are mutually exclusive. 
+dat_tv2 <- dat_tv %>%
+  rowwise() %>%
+  mutate(
+    first_event = which(c_across(all_of(windows)) == 1)[1]
+  ) %>%
+  mutate(
+    across(
+      all_of(windows),
+      ~ ifelse(
+        !is.na(first_event) &
+        cur_column() == windows[first_event],
+        1, 0
+      )
+    )
+  ) %>%
+  ungroup() %>%
+  select(-first_event)
+  
+  return(dat_tv2)  
+}
+
+get_cox_results <-  function(exposure_pathogen, outcome_pathogen) {
+  
+  dat_tv <- make_tv_data(exposure_pathogen, outcome_pathogen)
+  
+  cox_fit <-
+    coxph(Surv(tstart, tstop, status) ~ primary_within_7d +
+            primary_within_14d +
+            primary_within_30d +
+            primary_within_60d +
+            primary_within_90d +
+            primary_within_180d,
+      data = dat_tv) 
+  
+  return(cox_fit)
+  
+}
+
+make_cox_result_tbl <- function(exposure_pathogen, outcome_pathogen) {
+  
+  cox_fit <- get_cox_results(exposure_pathogen, outcome_pathogen)
+  
+  cox_result_tbl <-
+    cox_fit |>
+    broom::tidy(exponentiate = T, conf.int = T) |>
+    select(term, hr = estimate, conf.low, conf.high, p.value) |>
+    gt() |>
+    fmt_number(decimals = 3) |>
+    tab_header(paste0("Outcome: ", outcome_pathogen),
+               paste0("Exposure: ", exposure_pathogen))
+  
+  return(cox_result_tbl)
+}
+
+make_cox_result_plot <- function(exposure_pathogen, outcome_pathogen) {
+  
+ cox_fit <- get_cox_results(exposure_pathogen, outcome_pathogen)
+ 
+ cox_fit |>
+    broom::tidy(exponentiate = T, conf.int = T) |>
+    select(term, hr = estimate, conf.low, conf.high) |>
+   mutate(term = fct_rev(fct_relevel(term, "primary_within_7d",
+                                  "primary_within_14d",
+                             "primary_within_30d",
+                             "primary_within_60d",
+                             "primary_within_90d"
+                             ))) |>
+   # filter(!is.infinite(conf.high)) |>
+   mutate(hr = case_when(is.infinite(conf.high) ~ NA_real_, TRUE ~ hr),
+          conf.low =  case_when(is.infinite(conf.high) ~ NA_real_, TRUE ~ conf.low),
+          conf.high =  case_when(is.infinite(conf.high) ~ NA_real_, TRUE ~ conf.high)
+                         ) |>
+    ggplot(aes(y = term, x = hr, xmin = conf.low, xmax = conf.high )) +
+    geom_point() + 
+    geom_errorbarh(width=.1) +
+   geom_vline(xintercept = 1, linetype = "dashed") +
+   theme_bw() +
+   labs(x = "Hazard Ratio (95% CI)",
+        y = "Coefficient",
+        title = paste0("Exposure: ", exposure_pathogen),
+        subtitle = paste0("Outcome: ", outcome_pathogen)
+        ) +
+   coord_cartesian(xlim=c(0,5)) +
+  theme(plot.title = element_text(size = 10),
+        plot.subtitle = element_text(size = 10)
+        )
+ 
+}
+```
+
+### Create a grid of pathogens to run over
+
+```{r}
+pathogen_grid <- expand_grid(
+  exposure_pathogen = unique(primary_one_row_secondary_each_col$primary_pathogen_illness),
+  outcome_pathogen =  unique(primary_one_row_secondary_each_col$primary_pathogen_illness)
+) |>
+  filter(exposure_pathogen != outcome_pathogen)
+
+  # 
+  # dat_for_tv_exposure_pathogen_7d <- make_tv_data("oa_flu_pos", days_to_positive = 7)
+  # dat_for_tv_exposure_pathogen_14d <- make_tv_data("oa_flu_pos", days_to_positive = 14)
+  # 
+# tv_results("oa_flu_pos", "oa_sars_cov_2_pos")
+
+# make_tv_data("oa_flu_pos", "oa_sars_cov_2_pos")
+
+# make_cox_result_plot("oa_flu_pos", "oa_sars_cov_2_pos")
+```
+
+```{r results="asis"}
+pathogen_grid |>
+  gt()
+```
+
+## Run function over the grid of pathogens
+
+### Results
+
+```{r}
+future_map2(pathogen_grid$exposure_pathogen, pathogen_grid$outcome_pathogen,
+         make_cox_result_plot)
+```
+
+
+### Plots (individual)
+
+```{r results="asis", fig.height=3, fig.width=4}
+all_results_plots <- future_map2(pathogen_grid$exposure_pathogen, pathogen_grid$outcome_pathogen,
+         make_cox_result_plot)
+
+all_results_plots
+```
+
+### Tables (individual)
+
+
+```{r results="asis"}
+all_results_tbls <- future_map2(pathogen_grid$exposure_pathogen, pathogen_grid$outcome_pathogen,
+         make_cox_result_tbl)
+
+all_results_tbls
+```
+
+
 
 
 

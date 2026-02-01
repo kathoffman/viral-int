@@ -1,0 +1,3361 @@
+---
+title: "Codetection Analysis"
+author: "Chintya Erlianti"
+date: last-modified
+editor: source
+format:
+  html:
+    code-fold: true
+    code-summary: "Show code"
+embed-resources: true
+---
+
+```{r}
+library(tidyverse)
+library(fmsb)
+library(broom)
+```
+
+
+# SETUP DATA
+```{r}
+evrv_data <- readRDS(here::here("Viral Codetection/Codes/a_data_3_fluc.rds"))
+```
+
+```{r}
+table(evrv_data$codetection_status, evrv_data$codetection_binary)
+```
+
+# RECODE CODETECTION DATA 1
+```{r}
+table(evrv_data$pos_ev)
+table(evrv_data$pos_rv)
+table(evrv_data$pos_ev, evrv_data$pos_rv)
+str(evrv_data$pos_ev)
+str(evrv_data$pos_rv)
+```
+
+```{r}
+evrv_data <- evrv_data |>
+  mutate(
+    pos_evrv = if_else(
+      pos_ev == 1 | pos_rv == 1,
+      1L,
+      0L,
+      missing = NA_integer_
+    )
+  )
+
+table(evrv_data$pos_evrv)
+```
+
+```{r}
+evrv_data <- evrv_data |>
+  mutate(
+    # Count how many pos_ variables are positive (equal to 1)
+    pos_sum = rowSums(across(
+      c(pos_sars_cov_2, pos_adv, pos_evrv, pos_cov,
+        pos_hmpv, pos_hpiv, pos_flu, pos_rsv)
+    ) == 1, na.rm = TRUE),
+    
+    codetection_status = case_when(
+      pos_sum == 1 ~ "single detection",
+      pos_sum > 1  ~ "codetection",
+      TRUE         ~ "no detection"
+    )
+  ) |>
+  select(-pos_sum) |> select(ptid, swab_id, swab_date, illness_episode_n,
+                             codetection_status, pos_flu, pos_sars_cov_2, pos_rsv,  pos_evrv,
+                             pos_adv, pos_cov, pos_hmpv, pos_hpiv, everything())  # Remove the helper column
+
+evrv_data <- evrv_data |>
+  mutate(
+    codetection_binary = if_else(codetection_status == "codetection", 1, 0)
+  )
+```
+
+# TABLE 1
+```{r}
+# List of variables
+evrv_variables <- c(
+  "age_cat", "sex", "race", "hispanic", "attend",
+  "overall_health",
+  "hr_as", "hr_copd", "hr_hbp", "hr_imm", "hr_other",
+  "any_comorbidity", "smoking_status",
+  "flu_vaccine_hx", "covid_vaccine_hx",
+  "house_members", "house_children"
+)
+
+# Loop through each covariate
+for (varname in evrv_variables) {
+  cat("\n\n### Variable:", varname, "###\n")
+  
+  # Create base table
+  evrv_tab <- table(evrv_data[[varname]], evrv_data$codetection_status, useNA = "always")
+  
+  # Add total column (row sums)
+  evrv_tab_with_total <- cbind(evrv_tab, Total = rowSums(evrv_tab))
+  print(evrv_tab_with_total)  # <<<< FIXED here
+  
+  # Column percentages (within detection group)
+  evrv_col_perc <- prop.table(evrv_tab, margin = 2)
+  evrv_col_perc_with_total <- cbind(evrv_col_perc, Total = rowSums(evrv_tab) / sum(evrv_tab))
+  print(round(evrv_col_perc_with_total, 3))
+  
+  # Row percentages (within category)
+  evrv_row_perc <- prop.table(evrv_tab, margin = 1)
+  evrv_row_perc_with_total <- cbind(evrv_row_perc, Total = rowSums(evrv_tab) / sum(evrv_tab))
+  print(round(evrv_row_perc_with_total, 3))
+}
+
+```
+
+### Count ptid
+
+```{r}
+n_distinct(evrv_data$ptid)
+```
+
+### Count detection type
+
+```{r}
+table(evrv_data$codetection_status, evrv_data$codetection_binary)
+```
+
+# TABLE 1A: SYMPTOM
+```{r}
+# Create table
+evrv_symptom_tab <- table(evrv_data$symptom_group, evrv_data$codetection_status, useNA = "always")
+
+# Add total column
+evrv_symptom_counts <- cbind(evrv_symptom_tab, Total = rowSums(evrv_symptom_tab))
+
+# Column percentages (within codetection group)
+evrv_symptom_col_percent <- round(
+  cbind(
+    prop.table(evrv_symptom_tab, margin = 2),
+    Total_Percent = rowSums(evrv_symptom_tab) / sum(evrv_symptom_tab)
+  ),
+  3
+)
+
+# Row percentages (within symptom group)
+evrv_symptom_row_percent <- round(
+  cbind(
+    prop.table(evrv_symptom_tab, margin = 1),
+    Total_Percent = rowSums(evrv_symptom_tab) / sum(evrv_symptom_tab)
+  ),
+  3
+)
+
+# Print results
+cat("\n-- Counts --\n")
+print(evrv_symptom_counts)
+
+cat("\n-- Column Percentages (within codetection group) + Total % --\n")
+print(evrv_symptom_col_percent)
+
+cat("\n-- Row Percentages (within symptom group) + Total % --\n")
+print(evrv_symptom_row_percent)
+```
+
+```{r}
+## Supplementary Table 1b: By Symptoms
+evrv_symptom_groups <- c("any_gi", "any_respiratory", "any_systemic", "symptom_group")
+
+for (varname in evrv_symptom_groups) {
+  cat("\n\n### Variable:", varname, "###\n")
+  
+  # Create cross-tab
+  evrv_tbl <- table(evrv_data[[varname]], evrv_data$codetection_status, useNA = "always")
+  
+  # Counts with total
+  evrv_counts <- cbind(evrv_tbl, Total = rowSums(evrv_tbl))
+  
+  # Column percentages
+  evrv_perc <- round(
+    cbind(
+      prop.table(evrv_tbl, margin = 2),
+      Total_Percent = rowSums(evrv_tbl) / sum(evrv_tbl)
+    ),
+    3
+  )
+  
+  # Row percentages
+  evrv_row_perc <- round(
+    cbind(
+      prop.table(evrv_tbl, margin = 1),
+      Total_Percent = rowSums(evrv_tbl) / sum(evrv_tbl)
+    ),
+    3
+  )
+  
+  # Print outputs
+  cat("\n-- Counts --\n")
+  print(evrv_counts)
+  
+  cat("\n-- Column Percentages (within codetection group) + Total % --\n")
+  print(evrv_perc)
+  
+  cat("\n-- Row Percentages (within symptom level) + Total % --\n")
+  print(evrv_row_perc)
+}
+
+```
+
+```{r}
+## Supplementary Table 1b: By Symptoms
+# List of symptom variables
+evrv_symptoms <- c(
+  "symptom_category", "symptoms_fever", "symptoms_cough", "symptoms_sob",
+  "symptoms_fatigue", "symptoms_muscleache", "symptoms_headache",
+  "symptoms_loss_taste_smell", "symptoms_sore_throat",
+  "symptoms_runny_nose", "symptoms_nausea", "symptoms_diarrhea",
+  "symptoms_chest_pain", "symptoms_blue_skin", "symptoms_other"
+)
+
+# Loop through each symptom variable
+for (varname in evrv_symptoms) {
+  cat("\n\n### Variable:", varname, "###\n")
+  
+  # Create table
+  evrv_tab3 <- table(evrv_data[[varname]], evrv_data$codetection_status, useNA = "always")
+  
+  # Add total column and total percent
+  evrv_tab3_counts <- cbind(evrv_tab3, Total = rowSums(evrv_tab3))
+  
+  # Calculate column percentages
+  evrv_tab3_col_percent <- round(
+    cbind(
+      prop.table(evrv_tab3, margin = 2),
+      Total_Percent = rowSums(evrv_tab3) / sum(evrv_tab3)
+    ),
+    3
+  )
+  
+  # Calculate row percentages
+  evrv_tab3_row_percent <- round(
+    cbind(
+      prop.table(evrv_tab3, margin = 1),
+      Total_Percent = rowSums(evrv_tab3) / sum(evrv_tab3)
+    ),
+    3
+  )
+  
+  # Print
+  cat("\n-- Counts --\n")
+  print(evrv_tab3_counts)
+  
+  cat("\n-- Column Percentages (within codetection group) + Total % --\n")
+  print(evrv_tab3_col_percent)
+  
+  cat("\n-- Row Percentages (within symptom level) + Total % --\n")
+  print(evrv_tab3_row_percent)
+}
+
+```
+
+
+# SUPPLEMENTARY FIGURE 1
+## COVID-19
+
+```{r}
+evrv_dat_covidpos <- evrv_data |> 
+  filter(pos_sars_cov_2 == 1)
+```
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_covidpos <- evrv_dat_covidpos |>
+  mutate(
+    covid_codetection_type = case_when(
+      pos_sars_cov_2 == 1 & coalesce(pos_flu, 0) == 1 ~ "SARS-CoV-2 + Flu",
+      pos_sars_cov_2 == 1 & coalesce(pos_rsv, 0) == 1 ~ "SARS-CoV-2 + RSV",
+      pos_sars_cov_2 == 1 & coalesce(pos_evrv, 0) == 1 ~ "SARS-CoV-2 + HRV/EV",
+      pos_sars_cov_2 == 1 & coalesce(pos_cov, 0) == 1 ~ "SARS-CoV-2 + HCoV",
+      pos_sars_cov_2 == 1 & coalesce(pos_hpiv, 0) == 1 ~ "SARS-CoV-2 + HPIV",
+      pos_sars_cov_2 == 1 & coalesce(pos_hmpv, 0) == 1 ~ "SARS-CoV-2 + HMPV",
+      pos_sars_cov_2 == 1 & coalesce(pos_adv, 0) == 1 ~ "SARS-CoV-2 + AdV",
+      pos_sars_cov_2 == 1 ~ "Single SARS-CoV-2",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_covidpos), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_covidpos |>
+  group_by(covid_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(covid_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(covid_codetection_type != "Single SARS-CoV-2") |>
+  bind_rows(
+    symptom_summary |> filter(covid_codetection_type == "Single SARS-CoV-2")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("covid_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by SARS-CoV-2 Codetection Type"
+)
+
+# Step 7: Add legend at bottom
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+
+# Step 8: Save for future use
+r_covid <- recordPlot()
+
+```
+
+### In Children
+
+```{r}
+## Adjusted Regression Pediatric Only
+# Filter first: only participants with pos_sars_cov_2 == 1
+evrv_data_child <- evrv_data |> mutate(child = case_when(age_cat == "18+ years" ~ 0, TRUE ~ 1)) |> filter(child == 1)
+```
+
+
+```{r}
+evrv_dat_covidpos_c <- evrv_data_child |> 
+  filter(pos_sars_cov_2 == 1)
+```
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_covidpos_c <- evrv_dat_covidpos_c |>
+  mutate(
+    covid_codetection_type = case_when(
+      pos_sars_cov_2 == 1 & coalesce(pos_flu, 0) == 1 ~ "SARS-CoV-2 + Flu",
+      pos_sars_cov_2 == 1 & coalesce(pos_rsv, 0) == 1 ~ "SARS-CoV-2 + RSV",
+      pos_sars_cov_2 == 1 & coalesce(pos_evrv, 0) == 1 ~ "SARS-CoV-2 + HRV/EV",
+      pos_sars_cov_2 == 1 & coalesce(pos_cov, 0) == 1 ~ "SARS-CoV-2 + HCoV",
+      pos_sars_cov_2 == 1 & coalesce(pos_hpiv, 0) == 1 ~ "SARS-CoV-2 + HPIV",
+      pos_sars_cov_2 == 1 & coalesce(pos_hmpv, 0) == 1 ~ "SARS-CoV-2 + HMPV",
+      pos_sars_cov_2 == 1 & coalesce(pos_adv, 0) == 1 ~ "SARS-CoV-2 + AdV",
+      pos_sars_cov_2 == 1 ~ "Single SARS-CoV-2",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_covidpos_c), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_covidpos_c |>
+  group_by(covid_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(covid_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(covid_codetection_type != "Single SARS-CoV-2") |>
+  bind_rows(
+    symptom_summary |> filter(covid_codetection_type == "Single SARS-CoV-2")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("covid_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by SARS-CoV-2 Codetection Type in Children"
+)
+
+# Step 7: Add legend at bottom
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+```
+
+### In Adult
+
+```{r}
+## Adjusted Regression Pediatric Only
+# Filter first: only participants with pos_sars_cov_2 == 1
+evrv_data_adult <- evrv_data |> mutate(child = case_when(age_cat == "18+ years" ~ 0, TRUE ~ 1)) |> filter(child == 0)
+
+```
+
+
+```{r}
+evrv_dat_covidpos_a <- evrv_data_adult |> 
+  filter(pos_sars_cov_2 == 1)
+```
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_covidpos_a <- evrv_dat_covidpos_a |>
+  mutate(
+    covid_codetection_type = case_when(
+      pos_sars_cov_2 == 1 & coalesce(pos_flu, 0) == 1 ~ "SARS-CoV-2 + Flu",
+      pos_sars_cov_2 == 1 & coalesce(pos_rsv, 0) == 1 ~ "SARS-CoV-2 + RSV",
+      pos_sars_cov_2 == 1 & coalesce(pos_evrv, 0) == 1 ~ "SARS-CoV-2 + HRV/EV",
+      pos_sars_cov_2 == 1 & coalesce(pos_cov, 0) == 1 ~ "SARS-CoV-2 + HCoV",
+      pos_sars_cov_2 == 1 & coalesce(pos_hpiv, 0) == 1 ~ "SARS-CoV-2 + HPIV",
+      pos_sars_cov_2 == 1 & coalesce(pos_hmpv, 0) == 1 ~ "SARS-CoV-2 + HMPV",
+      pos_sars_cov_2 == 1 & coalesce(pos_adv, 0) == 1 ~ "SARS-CoV-2 + AdV",
+      pos_sars_cov_2 == 1 ~ "Single SARS-CoV-2",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_covidpos_a), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_covidpos_a |>
+  group_by(covid_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(covid_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(covid_codetection_type != "Single SARS-CoV-2") |>
+  bind_rows(
+    symptom_summary |> filter(covid_codetection_type == "Single SARS-CoV-2")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("covid_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by SARS-CoV-2 Codetection Type in Adult"
+)
+
+# Step 7: Add legend at bottom
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+```
+
+## Flu
+
+```{r}
+evrv_dat_flu <- evrv_data |> 
+  filter(pos_flu == 1)
+```
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_flu <- evrv_data |>
+  filter(pos_flu == 1) |>
+  mutate(
+    flu_codetection_type = case_when(
+      pos_flu == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "Flu + SARS-CoV-2",
+      pos_flu == 1 & coalesce(pos_rsv, 0) == 1 ~ "Flu + RSV",
+      pos_flu == 1 & coalesce(pos_evrv, 0) == 1 ~ "Flu + HRV/EV",
+      pos_flu == 1 & coalesce(pos_cov, 0) == 1 ~ "Flu + HCoV",
+      pos_flu == 1 & coalesce(pos_hpiv, 0) == 1 ~ "Flu + HPIV",
+      pos_flu == 1 & coalesce(pos_hmpv, 0) == 1 ~ "Flu + HMPV",
+      pos_flu == 1 & coalesce(pos_adv, 0) == 1 ~ "Flu + AdV",
+      pos_flu == 1 ~ "Single Flu",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_flu), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_flu |>
+  group_by(flu_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(flu_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(flu_codetection_type != "Single Flu") |>
+  bind_rows(
+    symptom_summary |> filter(flu_codetection_type == "Single Flu")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("flu_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by Flu Codetection Type"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+
+# Step 8: Save for future use
+r_flu <- recordPlot()
+
+```
+
+### In Children
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_flu_c <- evrv_data_child |>
+  filter(pos_flu == 1) |>
+  mutate(
+    flu_codetection_type = case_when(
+      pos_flu == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "Flu + SARS-CoV-2",
+      pos_flu == 1 & coalesce(pos_rsv, 0) == 1 ~ "Flu + RSV",
+      pos_flu == 1 & coalesce(pos_evrv, 0) == 1 ~ "Flu + HRV/EV",
+      pos_flu == 1 & coalesce(pos_cov, 0) == 1 ~ "Flu + HCoV",
+      pos_flu == 1 & coalesce(pos_hpiv, 0) == 1 ~ "Flu + HPIV",
+      pos_flu == 1 & coalesce(pos_hmpv, 0) == 1 ~ "Flu + HMPV",
+      pos_flu == 1 & coalesce(pos_adv, 0) == 1 ~ "Flu + AdV",
+      pos_flu == 1 ~ "Single Flu",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_flu_c), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_flu_c |>
+  group_by(flu_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(flu_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(flu_codetection_type != "Single Flu") |>
+  bind_rows(
+    symptom_summary |> filter(flu_codetection_type == "Single Flu")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("flu_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by Flu Codetection Type in Children"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+```
+
+### In Adult
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_flu_a <- evrv_data_adult |>
+  filter(pos_flu == 1) |>
+  mutate(
+    flu_codetection_type = case_when(
+      pos_flu == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "Flu + SARS-CoV-2",
+      pos_flu == 1 & coalesce(pos_rsv, 0) == 1 ~ "Flu + RSV",
+      pos_flu == 1 & coalesce(pos_evrv, 0) == 1 ~ "Flu + HRV/EV",
+      pos_flu == 1 & coalesce(pos_cov, 0) == 1 ~ "Flu + HCoV",
+      pos_flu == 1 & coalesce(pos_hpiv, 0) == 1 ~ "Flu + HPIV",
+      pos_flu == 1 & coalesce(pos_hmpv, 0) == 1 ~ "Flu + HMPV",
+      pos_flu == 1 & coalesce(pos_adv, 0) == 1 ~ "Flu + AdV",
+      pos_flu == 1 ~ "Single Flu",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_flu_a), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_flu_a |>
+  group_by(flu_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(flu_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(flu_codetection_type != "Single Flu") |>
+  bind_rows(
+    symptom_summary |> filter(flu_codetection_type == "Single Flu")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("flu_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by Flu Codetection Type in Adult"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+```
+
+## RSV
+
+```{r}
+evrv_dat_rsv <- evrv_data |> 
+  filter(pos_rsv == 1)
+```
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_rsv <- evrv_data |>
+  filter(pos_rsv == 1) |>
+  mutate(
+    rsv_codetection_type = case_when(
+      pos_rsv == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "RSV + SARS-CoV-2",
+      pos_rsv == 1 & coalesce(pos_flu, 0) == 1 ~ "RSV + Flu",
+      pos_rsv == 1 & coalesce(pos_evrv, 0) == 1 ~ "RSV + HRV/EV",
+      pos_rsv == 1 & coalesce(pos_cov, 0) == 1 ~ "RSV + HCoV",
+      pos_rsv == 1 & coalesce(pos_hpiv, 0) == 1 ~ "RSV + HPIV",
+      pos_rsv == 1 & coalesce(pos_hmpv, 0) == 1 ~ "RSV + HMPV",
+      pos_rsv == 1 & coalesce(pos_adv, 0) == 1 ~ "RSV + AdV",
+      pos_rsv == 1 ~ "Single RSV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_rsv), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_rsv |>
+  group_by(rsv_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(rsv_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(rsv_codetection_type != "Single RSV") |>
+  bind_rows(
+    symptom_summary |> filter(rsv_codetection_type == "Single RSV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("rsv_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by RSV Codetection Type"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+
+# Step 8: Save for future use
+r_rsv <- recordPlot()
+
+```
+
+### In Children
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_rsv_c <- evrv_data_child |>
+  filter(pos_rsv == 1) |>
+  mutate(
+    rsv_codetection_type = case_when(
+      pos_rsv == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "RSV + SARS-CoV-2",
+      pos_rsv == 1 & coalesce(pos_flu, 0) == 1 ~ "RSV + Flu",
+      pos_rsv == 1 & coalesce(pos_evrv, 0) == 1 ~ "RSV + HRV/EV",
+      pos_rsv == 1 & coalesce(pos_cov, 0) == 1 ~ "RSV + HCoV",
+      pos_rsv == 1 & coalesce(pos_hpiv, 0) == 1 ~ "RSV + HPIV",
+      pos_rsv == 1 & coalesce(pos_hmpv, 0) == 1 ~ "RSV + HMPV",
+      pos_rsv == 1 & coalesce(pos_adv, 0) == 1 ~ "RSV + AdV",
+      pos_rsv == 1 ~ "Single RSV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_rsv_c), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_rsv_c |>
+  group_by(rsv_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(rsv_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(rsv_codetection_type != "Single RSV") |>
+  bind_rows(
+    symptom_summary |> filter(rsv_codetection_type == "Single RSV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("rsv_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by RSV Codetection Type in Children"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+
+```
+
+### In Adult
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_rsv_a <- evrv_data_adult |>
+  filter(pos_rsv == 1) |>
+  mutate(
+    rsv_codetection_type = case_when(
+      pos_rsv == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "RSV + SARS-CoV-2",
+      pos_rsv == 1 & coalesce(pos_flu, 0) == 1 ~ "RSV + Flu",
+      pos_rsv == 1 & coalesce(pos_evrv, 0) == 1 ~ "RSV + HRV/EV",
+      pos_rsv == 1 & coalesce(pos_cov, 0) == 1 ~ "RSV + HCoV",
+      pos_rsv == 1 & coalesce(pos_hpiv, 0) == 1 ~ "RSV + HPIV",
+      pos_rsv == 1 & coalesce(pos_hmpv, 0) == 1 ~ "RSV + HMPV",
+      pos_rsv == 1 & coalesce(pos_adv, 0) == 1 ~ "RSV + AdV",
+      pos_rsv == 1 ~ "Single RSV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_rsv_a), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_rsv_a |>
+  group_by(rsv_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(rsv_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(rsv_codetection_type != "Single RSV") |>
+  bind_rows(
+    symptom_summary |> filter(rsv_codetection_type == "Single RSV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("rsv_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by RSV Codetection Type in Adult"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+
+```
+
+## HMPV
+
+```{r}
+evrv_dat_hmpv <- evrv_data |> 
+  filter(pos_hmpv == 1)
+```
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_hmpv <- evrv_data |>
+  filter(pos_hmpv == 1) |>
+  mutate(
+    hmpv_codetection_type = case_when(
+      pos_hmpv == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "HMPV + SARS-CoV-2",
+      pos_hmpv == 1 & coalesce(pos_flu, 0) == 1 ~ "HMPV + Flu",
+      pos_hmpv == 1 & coalesce(pos_rsv, 0) == 1 ~ "HMPV + RSV",
+      pos_hmpv == 1 & coalesce(pos_evrv, 0) == 1 ~ "HMPV + HRV/EV",
+      pos_hmpv == 1 & coalesce(pos_cov, 0) == 1 ~ "HMPV + HCoV",
+      pos_hmpv == 1 & coalesce(pos_hpiv, 0) == 1 ~ "HMPV + HPIV",
+      pos_hmpv == 1 & coalesce(pos_adv, 0) == 1 ~ "HMPV + AdV",
+      pos_hmpv == 1 ~ "Single HMPV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_hmpv), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_hmpv |>
+  group_by(hmpv_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(hmpv_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(hmpv_codetection_type != "Single HMPV") |>
+  bind_rows(
+    symptom_summary |> filter(hmpv_codetection_type == "Single HMPV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("hmpv_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by HMPV Codetection Type"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+
+# Step 8: Save for future use
+r_hmpv <- recordPlot()
+
+```
+
+### In Children
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_hmpv_c <- evrv_data_child |>
+  filter(pos_hmpv == 1) |>
+  mutate(
+    hmpv_codetection_type = case_when(
+      pos_hmpv == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "HMPV + SARS-CoV-2",
+      pos_hmpv == 1 & coalesce(pos_flu, 0) == 1 ~ "HMPV + Flu",
+      pos_hmpv == 1 & coalesce(pos_rsv, 0) == 1 ~ "HMPV + RSV",
+      pos_hmpv == 1 & coalesce(pos_evrv, 0) == 1 ~ "HMPV + HRV/EV",
+      pos_hmpv == 1 & coalesce(pos_cov, 0) == 1 ~ "HMPV + HCoV",
+      pos_hmpv == 1 & coalesce(pos_hpiv, 0) == 1 ~ "HMPV + HPIV",
+      pos_hmpv == 1 & coalesce(pos_adv, 0) == 1 ~ "HMPV + AdV",
+      pos_hmpv == 1 ~ "Single HMPV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_hmpv_c), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_hmpv_c |>
+  group_by(hmpv_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(hmpv_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(hmpv_codetection_type != "Single HMPV") |>
+  bind_rows(
+    symptom_summary |> filter(hmpv_codetection_type == "Single HMPV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("hmpv_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by HMPV Codetection Type in Children"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+
+```
+
+### In Adult
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_hmpv_a <- evrv_data_adult |>
+  filter(pos_hmpv == 1) |>
+  mutate(
+    hmpv_codetection_type = case_when(
+      pos_hmpv == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "HMPV + SARS-CoV-2",
+      pos_hmpv == 1 & coalesce(pos_flu, 0) == 1 ~ "HMPV + Flu",
+      pos_hmpv == 1 & coalesce(pos_rsv, 0) == 1 ~ "HMPV + RSV",
+      pos_hmpv == 1 & coalesce(pos_evrv, 0) == 1 ~ "HMPV + HRV/EV",
+      pos_hmpv == 1 & coalesce(pos_cov, 0) == 1 ~ "HMPV + HCoV",
+      pos_hmpv == 1 & coalesce(pos_hpiv, 0) == 1 ~ "HMPV + HPIV",
+      pos_hmpv == 1 & coalesce(pos_adv, 0) == 1 ~ "HMPV + AdV",
+      pos_hmpv == 1 ~ "Single HMPV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_hmpv_a), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_hmpv_a |>
+  group_by(hmpv_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(hmpv_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(hmpv_codetection_type != "Single HMPV") |>
+  bind_rows(
+    symptom_summary |> filter(hmpv_codetection_type == "Single HMPV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("hmpv_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by HMPV Codetection Type in Adult"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+
+```
+
+## HPIV
+
+```{r}
+evrv_dat_hpiv <- evrv_data |> 
+  filter(pos_hpiv == 1)
+```
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_hpiv <- evrv_data |>
+  filter(pos_hpiv == 1) |>
+  mutate(
+    hpiv_codetection_type = case_when(
+      pos_hpiv == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "HPIV + SARS-CoV-2",
+      pos_hpiv == 1 & coalesce(pos_flu, 0) == 1 ~ "HPIV + Flu",
+      pos_hpiv == 1 & coalesce(pos_rsv, 0) == 1 ~ "HPIV + RSV",
+      pos_hpiv == 1 & coalesce(pos_evrv, 0) == 1 ~ "HPIV + HRV/EV",
+      pos_hpiv == 1 & coalesce(pos_cov, 0) == 1 ~ "HPIV + HCoV",
+      pos_hpiv == 1 & coalesce(pos_hmpv, 0) == 1 ~ "HPIV + HMPV",
+      pos_hpiv == 1 & coalesce(pos_adv, 0) == 1 ~ "HPIV + AdV",
+      pos_hpiv == 1 ~ "Single HPIV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_hpiv), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_hpiv |>
+  group_by(hpiv_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(hpiv_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(hpiv_codetection_type != "Single HPIV") |>
+  bind_rows(
+    symptom_summary |> filter(hpiv_codetection_type == "Single HPIV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("hpiv_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by HPIV Codetection Type"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+
+# Step 8: Save for future use
+r_hpiv <- recordPlot()
+
+```
+
+### In Children
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_hpiv_c <- evrv_data_child |>
+  filter(pos_hpiv == 1) |>
+  mutate(
+    hpiv_codetection_type = case_when(
+      pos_hpiv == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "HPIV + SARS-CoV-2",
+      pos_hpiv == 1 & coalesce(pos_flu, 0) == 1 ~ "HPIV + Flu",
+      pos_hpiv == 1 & coalesce(pos_rsv, 0) == 1 ~ "HPIV + RSV",
+      pos_hpiv == 1 & coalesce(pos_evrv, 0) == 1 ~ "HPIV + HRV/EV",
+      pos_hpiv == 1 & coalesce(pos_cov, 0) == 1 ~ "HPIV + HCoV",
+      pos_hpiv == 1 & coalesce(pos_hmpv, 0) == 1 ~ "HPIV + HMPV",
+      pos_hpiv == 1 & coalesce(pos_adv, 0) == 1 ~ "HPIV + AdV",
+      pos_hpiv == 1 ~ "Single HPIV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_hpiv_c), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_hpiv_c |>
+  group_by(hpiv_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(hpiv_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(hpiv_codetection_type != "Single HPIV") |>
+  bind_rows(
+    symptom_summary |> filter(hpiv_codetection_type == "Single HPIV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("hpiv_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by HPIV Codetection Type in Children"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+```
+
+### In Adult
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_hpiv_a <- evrv_data_adult |>
+  filter(pos_hpiv == 1) |>
+  mutate(
+    hpiv_codetection_type = case_when(
+      pos_hpiv == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "HPIV + SARS-CoV-2",
+      pos_hpiv == 1 & coalesce(pos_flu, 0) == 1 ~ "HPIV + Flu",
+      pos_hpiv == 1 & coalesce(pos_rsv, 0) == 1 ~ "HPIV + RSV",
+      pos_hpiv == 1 & coalesce(pos_evrv, 0) == 1 ~ "HPIV + HRV/EV",
+      pos_hpiv == 1 & coalesce(pos_cov, 0) == 1 ~ "HPIV + HCoV",
+      pos_hpiv == 1 & coalesce(pos_hmpv, 0) == 1 ~ "HPIV + HMPV",
+      pos_hpiv == 1 & coalesce(pos_adv, 0) == 1 ~ "HPIV + AdV",
+      pos_hpiv == 1 ~ "Single HPIV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_hpiv_a), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_hpiv_a |>
+  group_by(hpiv_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(hpiv_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(hpiv_codetection_type != "Single HPIV") |>
+  bind_rows(
+    symptom_summary |> filter(hpiv_codetection_type == "Single HPIV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("hpiv_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by HPIV Codetection Type in Adult"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+```
+
+## SEASCOV
+
+```{r}
+evrv_dat_cov <- evrv_data |> 
+  filter(pos_cov == 1)
+```
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_cov <- evrv_data |>
+  filter(pos_cov == 1) |>
+  mutate(
+    cov_codetection_type = case_when(
+      pos_cov == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "HCoV + SARS-CoV-2",
+      pos_cov == 1 & coalesce(pos_flu, 0) == 1 ~ "HCoV + Flu",
+      pos_cov == 1 & coalesce(pos_rsv, 0) == 1 ~ "HCoV + RSV",
+      pos_cov == 1 & coalesce(pos_evrv, 0) == 1 ~ "HCoV + HRV/EV",
+      pos_cov == 1 & coalesce(pos_hpiv, 0) == 1 ~ "HCoV + HPIV",
+      pos_cov == 1 & coalesce(pos_hmpv, 0) == 1 ~ "HCoV + HMPV",
+      pos_cov == 1 & coalesce(pos_adv, 0) == 1 ~ "HCoV + AdV",
+      pos_cov == 1 ~ "Single HCoV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_cov), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_cov |>
+  group_by(cov_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(cov_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(cov_codetection_type != "Single CoV") |>
+  bind_rows(
+    symptom_summary |> filter(cov_codetection_type == "Single CoV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("cov_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by HCoV Codetection Type"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+
+# Step 8: Save for future use
+r_cov <- recordPlot()
+
+```
+
+### In Children
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_cov_c <- evrv_data_child |>
+  filter(pos_cov == 1) |>
+  mutate(
+    cov_codetection_type = case_when(
+      pos_cov == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "HCoV + SARS-CoV-2",
+      pos_cov == 1 & coalesce(pos_flu, 0) == 1 ~ "HCoV + Flu",
+      pos_cov == 1 & coalesce(pos_rsv, 0) == 1 ~ "HCoV + RSV",
+      pos_cov == 1 & coalesce(pos_evrv, 0) == 1 ~ "HCoV + HRV/EV",
+      pos_cov == 1 & coalesce(pos_hpiv, 0) == 1 ~ "HCoV + HPIV",
+      pos_cov == 1 & coalesce(pos_hmpv, 0) == 1 ~ "HCoV + HMPV",
+      pos_cov == 1 & coalesce(pos_adv, 0) == 1 ~ "HCoV + AdV",
+      pos_cov == 1 ~ "Single HCoV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_cov_c), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_cov_c |>
+  group_by(cov_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(cov_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(cov_codetection_type != "Single CoV") |>
+  bind_rows(
+    symptom_summary |> filter(cov_codetection_type == "Single CoV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("cov_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by HCoV Codetection Type in Children"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+```
+
+### In Adult
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_cov_a <- evrv_data_adult |>
+  filter(pos_cov == 1) |>
+  mutate(
+    cov_codetection_type = case_when(
+      pos_cov == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "HCoV + SARS-CoV-2",
+      pos_cov == 1 & coalesce(pos_flu, 0) == 1 ~ "HCoV + Flu",
+      pos_cov == 1 & coalesce(pos_rsv, 0) == 1 ~ "HCoV + RSV",
+      pos_cov == 1 & coalesce(pos_evrv, 0) == 1 ~ "HCoV + HRV/EV",
+      pos_cov == 1 & coalesce(pos_hpiv, 0) == 1 ~ "HCoV + HPIV",
+      pos_cov == 1 & coalesce(pos_hmpv, 0) == 1 ~ "HCoV + HMPV",
+      pos_cov == 1 & coalesce(pos_adv, 0) == 1 ~ "HCoV + AdV",
+      pos_cov == 1 ~ "Single HCoV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_cov_a), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_cov_a |>
+  group_by(cov_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(cov_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(cov_codetection_type != "Single CoV") |>
+  bind_rows(
+    symptom_summary |> filter(cov_codetection_type == "Single CoV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("cov_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by HCoV Codetection Type in Adult"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+```
+
+
+## ADV
+
+```{r}
+evrv_dat_adv <- evrv_data |> 
+  filter(pos_adv == 1)
+```
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_adv <- evrv_data |>
+  filter(pos_adv == 1) |>
+  mutate(
+    adv_codetection_type = case_when(
+      pos_adv == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "AdV + SARS-CoV-2",
+      pos_adv == 1 & coalesce(pos_flu, 0) == 1 ~ "AdV + Flu",
+      pos_adv == 1 & coalesce(pos_rsv, 0) == 1 ~ "AdV + RSV",
+      pos_adv == 1 & coalesce(pos_evrv, 0) == 1 ~ "AdV + HRV/EV",
+      pos_adv == 1 & coalesce(pos_cov, 0) == 1 ~ "AdV + HCoV",
+      pos_adv == 1 & coalesce(pos_hpiv, 0) == 1 ~ "AdV + HPIV",
+      pos_adv == 1 & coalesce(pos_hmpv, 0) == 1 ~ "AdV + HMPV",
+      pos_adv == 1 ~ "Single AdV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_adv), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_adv |>
+  group_by(adv_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(adv_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(adv_codetection_type != "Single AdV") |>
+  bind_rows(
+    symptom_summary |> filter(adv_codetection_type == "Single AdV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("adv_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by AdV Codetection Type"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+
+# Step 8: Save for future use
+r_adv <- recordPlot()
+
+```
+
+### In Children
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_adv_c <- evrv_data_child |>
+  filter(pos_adv == 1) |>
+  mutate(
+    adv_codetection_type = case_when(
+      pos_adv == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "AdV + SARS-CoV-2",
+      pos_adv == 1 & coalesce(pos_flu, 0) == 1 ~ "AdV + Flu",
+      pos_adv == 1 & coalesce(pos_rsv, 0) == 1 ~ "AdV + RSV",
+      pos_adv == 1 & coalesce(pos_evrv, 0) == 1 ~ "AdV + HRV/EV",
+      pos_adv == 1 & coalesce(pos_cov, 0) == 1 ~ "AdV + HCoV",
+      pos_adv == 1 & coalesce(pos_hpiv, 0) == 1 ~ "AdV + HPIV",
+      pos_adv == 1 & coalesce(pos_hmpv, 0) == 1 ~ "AdV + HMPV",
+      pos_adv == 1 ~ "Single AdV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_adv_c), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_adv_c |>
+  group_by(adv_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(adv_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(adv_codetection_type != "Single AdV") |>
+  bind_rows(
+    symptom_summary |> filter(adv_codetection_type == "Single AdV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("adv_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by AdV Codetection Type in Children"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+
+# Step 8: Save for future use
+r_adv <- recordPlot()
+```
+
+### In Adult
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_adv_a <- evrv_data_adult |>
+  filter(pos_adv == 1) |>
+  mutate(
+    adv_codetection_type = case_when(
+      pos_adv == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "AdV + SARS-CoV-2",
+      pos_adv == 1 & coalesce(pos_flu, 0) == 1 ~ "AdV + Flu",
+      pos_adv == 1 & coalesce(pos_rsv, 0) == 1 ~ "AdV + RSV",
+      pos_adv == 1 & coalesce(pos_evrv, 0) == 1 ~ "AdV + HRV/EV",
+      pos_adv == 1 & coalesce(pos_cov, 0) == 1 ~ "AdV + HCoV",
+      pos_adv == 1 & coalesce(pos_hpiv, 0) == 1 ~ "AdV + HPIV",
+      pos_adv == 1 & coalesce(pos_hmpv, 0) == 1 ~ "AdV + HMPV",
+      pos_adv == 1 ~ "Single AdV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_adv_a), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_adv_a |>
+  group_by(adv_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(adv_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(adv_codetection_type != "Single AdV") |>
+  bind_rows(
+    symptom_summary |> filter(adv_codetection_type == "Single AdV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("adv_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by AdV Codetection Type in Adult"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+
+# Step 8: Save for future use
+r_adv <- recordPlot()
+```
+
+## HRV/EV
+
+```{r}
+evrv_dat_rv <- evrv_data |> 
+  filter(pos_evrv == 1)
+```
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_rv <- evrv_data |>
+  filter(pos_evrv == 1) |>
+  mutate(
+    rv_codetection_type = case_when(
+      pos_evrv == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "HRV/EV + SARS-CoV-2",
+      pos_evrv == 1 & coalesce(pos_flu, 0) == 1 ~ "HRV/EV + Flu",
+      pos_evrv == 1 & coalesce(pos_rsv, 0) == 1 ~ "HRV/EV + RSV",
+      pos_evrv == 1 & coalesce(pos_cov, 0) == 1 ~ "HRV/EV + HCoV",
+      pos_evrv == 1 & coalesce(pos_hpiv, 0) == 1 ~ "HRV/EV + HPIV",
+      pos_evrv == 1 & coalesce(pos_hmpv, 0) == 1 ~ "HRV/EV + HMPV",
+      pos_evrv == 1 & coalesce(pos_adv, 0) == 1 ~ "HRV/EV + AdV",
+      pos_evrv == 1 ~ "Single HRV/EV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_rv), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_rv |>
+  group_by(rv_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(rv_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(rv_codetection_type != "Single HRV/EV") |>
+  bind_rows(
+    symptom_summary |> filter(rv_codetection_type == "Single HRV/EV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("rv_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by HRV/EV Codetection Type"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+
+# Step 8: Save for future use
+r_rvev <- recordPlot()
+
+```
+
+### In Children
+
+```{r}
+# Step 0: Prepare codetection type
+evrv_dat_rv_c <- evrv_data_child |>
+  filter(pos_evrv == 1) |>
+  mutate(
+    rv_codetection_type = case_when(
+      pos_evrv == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "HRV + SARS-CoV-2",
+      pos_evrv == 1 & coalesce(pos_flu, 0) == 1 ~ "HRV + Flu",
+      pos_evrv == 1 & coalesce(pos_rsv, 0) == 1 ~ "HRV + RSV",
+      pos_evrv == 1 & coalesce(pos_cov, 0) == 1 ~ "HRV + HCoV",
+      pos_evrv == 1 & coalesce(pos_hpiv, 0) == 1 ~ "HRV + HPIV",
+      pos_evrv == 1 & coalesce(pos_hmpv, 0) == 1 ~ "HRV + HMPV",
+      pos_evrv == 1 & coalesce(pos_adv, 0) == 1 ~ "HRV + AdV",
+      pos_evrv == 1 ~ "Single HRV/EV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_rv_c), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_rv_c |>
+  group_by(rv_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(rv_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(rv_codetection_type != "Single HRV/EV") |>
+  bind_rows(
+    symptom_summary |> filter(rv_codetection_type == "Single HRV/EV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("rv_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by HRV/EV Codetection Type in Children"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+
+```
+
+### In Adult
+
+```{r}
+
+# Step 0: Prepare codetection type
+evrv_dat_rv_a <- evrv_data_adult |>
+  filter(pos_evrv == 1) |>
+  mutate(
+    rv_codetection_type = case_when(
+      pos_evrv == 1 & coalesce(pos_sars_cov_2, 0) == 1 ~ "HRV/EV + SARS-CoV-2",
+      pos_evrv == 1 & coalesce(pos_flu, 0) == 1 ~ "HRV/EV + Flu",
+      pos_evrv == 1 & coalesce(pos_rsv, 0) == 1 ~ "HRV/EV + RSV",
+      pos_evrv == 1 & coalesce(pos_cov, 0) == 1 ~ "HRV/EV + HCoV",
+      pos_evrv == 1 & coalesce(pos_hpiv, 0) == 1 ~ "HRV/EV + HPIV",
+      pos_evrv == 1 & coalesce(pos_hmpv, 0) == 1 ~ "HRV/EV + HMPV",
+      pos_evrv == 1 & coalesce(pos_adv, 0) == 1 ~ "HRV/EV + AdV",
+      pos_evrv == 1 ~ "Single HRV/EV",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Step 1: Define symptom variables
+symptom_vars <- grep("^symptoms_", names(evrv_dat_rv_a), value = TRUE)
+
+# Step 2: Summarize mean symptom presence by codetection type
+symptom_summary <- evrv_dat_rv_a |>
+  group_by(rv_codetection_type) |>
+  summarise(across(all_of(symptom_vars), ~ mean(.x == 1, na.rm = TRUE))) |>
+  ungroup() |>
+  filter(!is.na(rv_codetection_type))
+
+# Step 3: Reorder rows: codetections first, single last
+symptom_summary <- symptom_summary |>
+  filter(rv_codetection_type != "Single HRV/EV") |>
+  bind_rows(
+    symptom_summary |> filter(rv_codetection_type == "Single HRV/EV")
+  )
+
+# Step 4: Prepare data for radar chart (fmsb format)
+symptom_radar <- symptom_summary |>
+  column_to_rownames("rv_codetection_type") |>
+  as.data.frame()
+
+symptom_radar <- rbind(
+  rep(1, ncol(symptom_radar)),  # max
+  rep(0, ncol(symptom_radar)),  # min
+  symptom_radar
+)
+
+colnames(symptom_radar) <- gsub("symptoms_", "", colnames(symptom_radar))
+
+# Step 5: Set colors and line widths
+n <- nrow(symptom_summary)
+colors <- c(rainbow(n - 1), "black")  # last one = single detection
+line_widths <- c(rep(2, n - 1), 2)
+line_types <- c(rep(1, n-1), 3)
+
+# Step 6: Plot radar chart
+radarchart(
+  symptom_radar,
+  axistype = 1,
+  pcol = colors,
+  plwd = line_widths,
+  plty = line_types,
+  pty = 32,
+  cglcol = "grey",
+  cglty = 1,
+  axislabcol = "grey",
+  vlcex = 0.8,
+  title = "Symptom Patterns by HRV/EV Codetection Type in Adult"
+)
+
+# Step 7: Add legend at right (with smaller font)
+legend("right",
+       legend = rownames(symptom_radar)[-c(1, 2)],
+       col = colors,
+       lty = line_types,
+       lwd = line_widths,
+       cex = 0.5,
+       bty = "n")
+
+```
+
+
+# TABLE 1B: PATHOGENS
+```{r}
+## Supplementary Table 1a: By Viral Pathogens
+# List of viral pathogen variables
+evrv_pathogens <- c(
+  "pos_sars_cov_2", "pos_flu", "pos_rsv", "pos_evrv",
+  "pos_cov", "pos_hpiv", "pos_hmpv", "pos_adv"
+)
+
+# Loop through each pathogen variable
+for (varname in evrv_pathogens) {
+  cat("\n\n### Variable:", varname, "###\n")
+  
+  # Create table
+  evrv_tab2 <- table(evrv_data[[varname]], evrv_data$codetection_status, useNA = "always")
+  
+  # Add total column and total percentage column
+  evrv_tab_counts2 <- cbind(evrv_tab2, Total = rowSums(evrv_tab2))
+  
+  # Calculate column percentages
+  evrv_tab_col_percent2 <- round(
+    cbind(
+      prop.table(evrv_tab2, margin = 2),
+      Total_Percent = rowSums(evrv_tab2) / sum(evrv_tab2)
+    ),
+    3
+  )
+  
+  # Calculate row percentages
+  evrv_tab_row_percent2 <- round(
+    cbind(
+      prop.table(evrv_tab2, margin = 1),
+      Total_Percent = rowSums(evrv_tab2) / sum(evrv_tab2)
+    ),
+    3
+  )
+  
+  # Print nicely
+  cat("\n-- Counts --\n")
+  print(evrv_tab_counts2)
+  
+  cat("\n-- Column Percentages (within codetection group) + Total % --\n")
+  print(evrv_tab_col_percent2)
+  
+  cat("\n-- Row Percentages (within pathogen detection) + Total % --\n")
+  print(evrv_tab_row_percent2)
+}
+
+```
+
+# FIGURE 2
+```{r}
+# Input data as percentages
+viral_data_evrv <- tribble(
+  ~pathogen,               ~mono_infection, ~co_infection,
+  "SARS-CoV-2",               91.1,            8.9,
+  "Influenza A/B",            85.4,           14.6,
+  "RSV A/B",                  74.8,           25.2,
+  "Rhinovirus/enterovirus",   86.5,           13.5,
+  "Seasonal coronavirus",     80.2,           19.8,
+  "Parainfluenza",            74.4,           25.6,
+  "Human metapneumovirus",    74.6,           25.4,
+  "Enterovirus",              31.5,           68.5,
+  "Adenovirus",               48.4,           51.6
+)
+
+# Long format
+viral_long_evrv <- viral_data_evrv |>
+  pivot_longer(
+    cols = c(mono_infection, co_infection),
+    names_to = "infection_type",
+    values_to = "percent"
+  )
+
+# Optional: Rename levels for clarity in legend
+viral_long_evrv <- viral_long_evrv |>
+  mutate(
+    infection_type = recode(
+      infection_type,
+      mono_infection = "Single Detection",
+      co_infection = "Codetection"
+    )
+  )
+
+# Reorder pathogens by co-infection percentage
+order_by_codetection <- viral_long_evrv |>
+  filter(infection_type == "Codetection") |>
+  arrange(desc(percent)) |>
+  pull(pathogen)
+
+viral_long_evrv <- viral_long_evrv |>
+  mutate(pathogen = factor(pathogen, levels = order_by_codetection))
+
+# Plot
+fig_2_evrv <- ggplot(viral_long_evrv, aes(x = pathogen, y = percent / 100, fill = infection_type)) +
+  geom_col(position = "fill") +
+  labs(
+    x = "Viral Pathogen",
+    y = "Percentage",
+    fill = "Detection Type"
+  ) +
+  scale_y_continuous(labels = scales::percent_format()) +
+  scale_fill_manual(values = c("Single Detection" = "gray", "Codetection" = "black")) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+print(fig_2_evrv)
+```
+
+
+# TABLE 2
+### Codetection pair
+
+```{r}
+evrv_codetection_pairs <- evrv_data |>
+  rowwise() |>
+  mutate(
+    viruses_detected = list(evrv_pathogens[which(c_across(all_of(evrv_pathogens)) == 1)])
+  ) |>
+  filter(length(viruses_detected) == 2) |>  # Keep only codetection pairs
+  mutate(
+    virus_pair = paste(sort(viruses_detected), collapse = " + ")
+  ) |>
+  ungroup()
+
+# Count frequency of each unique pair
+evrv_codetection_pair_counts <- evrv_codetection_pairs |>
+  count(virus_pair, sort = TRUE)
+
+evrv_codetection_pair_counts
+
+```
+
+### Codetection groups
+
+```{r}
+evrv_codetection_groups <- evrv_data |>
+  rowwise() |>
+  mutate(
+    viruses_detected = list(evrv_pathogens[which(c_across(all_of(evrv_pathogens)) == 1)])
+  ) |>
+  filter(length(viruses_detected) >= 2) |>  # Keep episodes with 2 or more viruses detected
+  mutate(
+    virus_group = paste(sort(viruses_detected), collapse = " + ")
+  ) |>
+  ungroup()
+
+# Count frequency of each unique group of viruses
+evrv_codetection_group_counts <- evrv_codetection_groups |>
+  count(virus_group, sort = TRUE)
+
+evrv_codetection_group_counts
+
+```
+
+# TABLE 3: OUTCOME 1
+```{r}
+evrv_adjust_vars <- c(
+  "age_cat", "attend", 
+  "any_comorbidity",
+  "covid_vaccine_hx", "flu_vaccine_hx"
+)
+```
+
+## Logistic Regression for Outcome 1: Longer Symptom
+### Descriptive
+```{r}
+table(evrv_data$codetection_status, evrv_data$o_longer_symptom)
+
+for (var in evrv_adjust_vars) {
+  cat("\n\nVariable:", var, "\n")
+  print(table(evrv_data[[var]], evrv_data$o_longer_symptom, useNA = "ifany"))
+}
+
+```
+
+### Overall, Unadjusted
+```{r}
+# Unadjusted logistic regression: codetection_binary ~ o_longer_symptom
+evrv_o1_unadjusted_model <- glm(
+  o_longer_symptom ~ codetection_binary,
+  data = evrv_data,
+  family = binomial(link = "logit")
+)
+
+# View summary
+summary(evrv_o1_unadjusted_model)
+
+# Get Odds Ratio and 95% CI
+tidy(evrv_o1_unadjusted_model, exponentiate = TRUE, conf.int = TRUE) |>
+  mutate(
+    p.value = round(p.value, 3),
+    across(c(estimate, conf.low, conf.high), ~ round(.x, 2))
+  )
+```
+
+###Overall, Adjusted
+```{r}
+# Adjusted logistic regression
+# Multivariable logistic regression
+evrv_o1_adjusted_model <- glm(
+  formula = o_longer_symptom ~ codetection_binary + age_cat + attend +
+            any_comorbidity +
+            covid_vaccine_hx + flu_vaccine_hx,
+  data = evrv_data,
+  family = binomial(link = "logit")
+)
+
+# View summary
+summary(evrv_o1_adjusted_model)
+
+# Get Odds Ratio and 95% CI
+tidy(evrv_o1_adjusted_model, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, p.value, conf.low, conf.high) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 3)
+  )
+```
+
+# TABLE 4: OUTCOME 2
+## Logistic Regression for Outcome 2: Medicaly-attended Illness
+### Descriptive
+```{r}
+table(evrv_data$codetection_status, evrv_data$o_care_seeking)
+
+for (var in evrv_adjust_vars) {
+  cat("\n\nVariable:", var, "\n")
+  print(table(evrv_data[[var]], evrv_data$o_care_seeking, useNA = "ifany"))
+}
+```
+
+### Overall, Unadjusted
+```{r}
+# Unadjusted logistic regression: codetection_binary ~ o_longer_symptom
+evrv_o2_unadjusted_model <- glm(
+  o_care_seeking ~ codetection_binary,
+  data = evrv_data,
+  family = binomial(link = "logit")
+)
+
+# View summary
+summary(evrv_o2_unadjusted_model)
+
+# Get Odds Ratio and 95% CI
+tidy(evrv_o2_unadjusted_model, exponentiate = TRUE, conf.int = TRUE) |>
+  mutate(
+    p.value = round(p.value, 3),
+    across(c(estimate, conf.low, conf.high), ~ round(.x, 2))
+  )
+```
+
+### Overall, Adjusted
+```{r}
+# Adjusted logistic regression
+# Multivariable logistic regression
+evrv_o2_adjusted_model <- glm(
+  formula = o_care_seeking ~ codetection_binary + age_cat + attend +
+            any_comorbidity +
+            covid_vaccine_hx + flu_vaccine_hx,
+  data = evrv_data,
+  family = binomial(link = "logit")
+)
+
+# View summary
+summary(evrv_o2_adjusted_model)
+
+# Get Odds Ratio and 95% CI
+tidy(evrv_o2_adjusted_model, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, p.value, conf.low, conf.high) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 3)
+  )
+```
+
+# TABLE 5: OUTCOME 3
+## Logistic Regression for Outcome 3: Absenteeism
+### Descriptive
+```{r}
+table(evrv_data$codetection_status, evrv_data$o_absent)
+
+for (var in evrv_adjust_vars) {
+  cat("\n\nVariable:", var, "\n")
+  print(table(evrv_data[[var]], evrv_data$o_absent, useNA = "ifany"))
+}
+
+```
+
+### Overall, Unadjusted
+
+```{r}
+# Unadjusted logistic regression: codetection_binary ~ o_longer_symptom
+evrv_o3_unadjusted_model <- glm(
+  o_absent ~ codetection_binary,
+  data = evrv_data,
+  family = binomial(link = "logit")
+)
+
+# View summary
+summary(evrv_o3_unadjusted_model)
+
+# Get Odds Ratio and 95% CI
+tidy(evrv_o3_unadjusted_model, exponentiate = TRUE, conf.int = TRUE) |>
+  mutate(
+    p.value = round(p.value, 3),
+    across(c(estimate, conf.low, conf.high), ~ round(.x, 2))
+  )
+```
+
+### Overall, Adjusted
+
+```{r}
+# Adjusted logistic regression
+# Multivariable logistic regression
+evrv_o3_adjusted_model <- glm(
+  formula = o_absent ~ codetection_binary + age_cat + attend +
+            any_comorbidity +
+            covid_vaccine_hx + flu_vaccine_hx,
+  data = evrv_data,
+  family = binomial(link = "logit")
+)
+
+# View summary
+summary(evrv_o3_adjusted_model)
+
+# Get Odds Ratio and 95% CI
+tidy(evrv_o3_adjusted_model, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, p.value, conf.low, conf.high) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 3)
+  )
+```
+
+# TABLE 6-7: SUBSET
+## Longer Symptom
+### COVID-19
+```{r}
+# Filter first: only participants with pos_sars_cov_2 == 1
+evrv_data_covidpos <- evrv_data |> 
+  filter(pos_sars_cov_2 == 1)
+
+table(evrv_data_covidpos$codetection_status, evrv_data_covidpos$o_longer_symptom)
+
+# run logistic regression among that subset
+evrv_o1c_adjusted_model_covidpos <- glm(
+  formula = o_longer_symptom ~ codetection_binary + age_cat + attend +
+            any_comorbidity +
+            covid_vaccine_hx + flu_vaccine_hx,
+  data = evrv_data_covidpos |> drop_na(o_longer_symptom, codetection_binary, all_of(evrv_adjust_vars)),
+  family = binomial(link = "logit")
+)
+
+tidy(evrv_o1c_adjusted_model_covidpos, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, conf.low, conf.high, p.value) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 2)
+  )
+```
+
+### Flu Only
+
+```{r}
+# Filter first: only participants with pos_sars_cov_2 == 1
+evrv_data_flupos <- evrv_data |> 
+  filter(pos_flu == 1)
+
+table(evrv_data_flupos$codetection_status, evrv_data_flupos$o_longer_symptom)
+
+# Then run logistic regression among that subset
+evrv_o1f_adjusted_model_flupos <- glm(
+  formula = o_longer_symptom ~ codetection_binary + age_cat + attend + any_comorbidity +
+            covid_vaccine_hx + flu_vaccine_hx,
+  data = evrv_data_flupos,
+  family = binomial(link = "logit")
+)
+
+tidy(evrv_o1f_adjusted_model_flupos, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, conf.low, conf.high, p.value) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 2)
+  )
+
+```
+
+### RSV Only
+```{r}
+## Adjusted Regression RSV Only
+# Filter first: only participants with pos_sars_cov_2 == 1
+evrv_data_rsvpos <- evrv_data |> 
+  filter(pos_rsv == 1)
+
+table(evrv_data_rsvpos$codetection_status, evrv_data_rsvpos$o_longer_symptom)
+
+# Then run logistic regression among that subset
+evrv_o1r_adjusted_model_rsvpos <- glm(
+  formula = o_longer_symptom ~ codetection_binary + age_cat + attend +
+            covid_vaccine_hx + flu_vaccine_hx + any_comorbidity,
+  data = evrv_data_rsvpos,
+  family = binomial(link = "logit")
+)
+
+tidy(evrv_o1r_adjusted_model_rsvpos, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, conf.low, conf.high, p.value) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 2)
+  )
+
+```
+
+### Pediatric Only
+
+```{r}
+
+table(evrv_data_child$codetection_status, evrv_data_child$o_longer_symptom)
+
+# Then run logistic regression among that subset
+evrv_o1_adjusted_model_child <- glm(
+  formula = o_longer_symptom ~ codetection_binary + age_cat + attend +
+            covid_vaccine_hx + flu_vaccine_hx + any_comorbidity,
+  data = evrv_data_child,
+  family = binomial(link = "logit")
+)
+
+tidy(evrv_o1_adjusted_model_child, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, conf.low, conf.high, p.value) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 2)
+  )
+
+```
+
+### Adult Only
+```{r}
+
+table(evrv_data_adult$codetection_status, evrv_data_adult$o_longer_symptom)
+
+# Then run logistic regression among that subset
+evrv_o1_adjusted_model_adult <- glm(
+  formula = o_longer_symptom ~ codetection_binary +
+            covid_vaccine_hx + flu_vaccine_hx + any_comorbidity,
+  data = evrv_data_adult,
+  family = binomial(link = "logit")
+)
+
+tidy(evrv_o1_adjusted_model_adult, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, conf.low, conf.high, p.value) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 2)
+  )
+```
+
+## Medically-attended
+### COVID-19
+```{r}
+table(evrv_data_covidpos$codetection_status, evrv_data_covidpos$o_care_seeking)
+
+# Multivariable logistic regression
+evrv_o2c_adjusted_model <- glm(
+  formula = o_care_seeking ~ codetection_binary + age_cat + attend +
+            any_comorbidity +
+            covid_vaccine_hx + flu_vaccine_hx,
+  data = evrv_data_covidpos,
+  family = binomial(link = "logit"))
+
+# View summary
+summary(evrv_o2c_adjusted_model)
+
+# Get Odds Ratio and 95% CI
+tidy(evrv_o2c_adjusted_model, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, p.value, conf.low, conf.high) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 3)
+  )
+```
+
+### Flu Only
+```{r}
+table(evrv_data_flupos$codetection_status, evrv_data_flupos$o_care_seeking)
+
+# Multivariable logistic regression
+evrv_o2f_adjusted_model <- glm(
+  formula = o_care_seeking ~ codetection_binary + age_cat + attend +
+            any_comorbidity +
+            covid_vaccine_hx + flu_vaccine_hx,
+  data = evrv_data_flupos,
+  family = binomial(link = "logit")
+)
+
+# View summary
+summary(evrv_o2f_adjusted_model)
+
+# Get Odds Ratio and 95% CI
+tidy(evrv_o2f_adjusted_model, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, p.value, conf.low, conf.high) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 3)
+  )
+```
+
+### RSV Only
+```{r}
+table(evrv_data_rsvpos$codetection_status, evrv_data_rsvpos$o_care_seeking)
+
+# Multivariable logistic regression
+evrv_o2r_adjusted_model <- glm(
+  formula = o_care_seeking ~ codetection_binary + age_cat + attend +
+            any_comorbidity +
+            covid_vaccine_hx + flu_vaccine_hx,
+  data = evrv_data_rsvpos,
+  family = binomial(link = "logit")
+)
+
+# View summary
+summary(evrv_o2r_adjusted_model)
+
+# Get Odds Ratio and 95% CI
+tidy(evrv_o2r_adjusted_model, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, p.value, conf.low, conf.high) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 3)
+  )
+```
+
+### Pediatric Only
+
+```{r}
+## Adjusted Regression Pediatric Only
+# Filter first: only participants with pos_sars_cov_2 == 1
+evrv_data_child <- evrv_data |> mutate(child = case_when(age_cat == "18+ years" ~ 0, TRUE ~ 1)) |> filter(child == 1)
+
+table(evrv_data_child$codetection_status, evrv_data_child$o_care_seeking)
+
+# Then run logistic regression among that subset
+evrv_o2_adjusted_model_child <- glm(
+  formula = o_care_seeking ~ codetection_binary + age_cat + attend +
+            covid_vaccine_hx + flu_vaccine_hx + any_comorbidity,
+  data = evrv_data_child,
+  family = binomial(link = "logit")
+)
+
+tidy(evrv_o2_adjusted_model_child, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, conf.low, conf.high, p.value) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 2)
+  )
+
+```
+
+### Adult Only
+```{r}
+## Adjusted Regression Pediatric Only
+# Filter first: only participants with pos_sars_cov_2 == 1
+evrv_data_adult <- evrv_data |> mutate(child = case_when(age_cat == "18+ years" ~ 0, TRUE ~ 1)) |> filter(child == 0)
+
+table(evrv_data_adult$codetection_status, evrv_data_adult$o_care_seeking)
+
+# Then run logistic regression among that subset
+evrv_o2_adjusted_model_adult <- glm(
+  formula = o_care_seeking ~ codetection_binary +
+            covid_vaccine_hx + flu_vaccine_hx + any_comorbidity,
+  data = evrv_data_adult,
+  family = binomial(link = "logit")
+)
+
+tidy(evrv_o2_adjusted_model_adult, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, conf.low, conf.high, p.value) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 2)
+  )
+```
+
+## Absenteeism
+### COVID-19 Only
+```{r}
+table(evrv_data_covidpos$codetection_status, evrv_data_covidpos$o_absent)
+
+# Multivariable logistic regression
+evrv_o3c_adjusted_model <- glm(
+  formula = o_absent ~ codetection_binary + age_cat + attend +
+            any_comorbidity +
+            covid_vaccine_hx + flu_vaccine_hx,
+  data = evrv_data_covidpos,
+  family = binomial(link = "logit")
+)
+
+# View summary
+summary(evrv_o3c_adjusted_model)
+
+# Get Odds Ratio and 95% CI
+tidy(evrv_o3c_adjusted_model, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, p.value, conf.low, conf.high) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 3)
+  )
+```
+
+### Flu Only
+
+```{r}
+table(evrv_data_flupos$codetection_status, evrv_data_flupos$o_absent)
+
+# Multivariable logistic regression
+evrv_o3f_adjusted_model <- glm(
+  formula = o_absent ~ codetection_binary + age_cat + attend +
+            any_comorbidity +
+            covid_vaccine_hx + flu_vaccine_hx,
+  data = evrv_data_flupos,
+  family = binomial(link = "logit")
+)
+
+# View summary
+summary(evrv_o3f_adjusted_model)
+
+# Get Odds Ratio and 95% CI
+tidy(evrv_o3f_adjusted_model, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, p.value, conf.low, conf.high) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 3)
+  )
+```
+
+### RSV Only
+```{r}
+table(evrv_data_rsvpos$codetection_status, evrv_data_rsvpos$o_absent)
+
+# Multivariable logistic regression
+evrv_o3r_adjusted_model <- glm(
+  formula = o_absent ~ codetection_binary + age_cat + attend +
+            any_comorbidity +
+            covid_vaccine_hx + flu_vaccine_hx,
+  data = evrv_data_rsvpos,
+  family = binomial(link = "logit")
+)
+
+# View summary
+summary(evrv_o3r_adjusted_model)
+
+# Get Odds Ratio and 95% CI
+tidy(evrv_o3r_adjusted_model, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, p.value, conf.low, conf.high) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 3)
+  )
+```
+
+### Pediatric Only
+```{r}
+## Adjusted Regression Pediatric Only
+# Filter first: only participants with pos_sars_cov_2 == 1
+evrv_data_child <- evrv_data |> mutate(child = case_when(age_cat == "18+ years" ~ 0, TRUE ~ 1)) |> filter(child == 1)
+
+table(evrv_data_child$codetection_status, evrv_data_child$o_absent)
+
+# Then run logistic regression among that subset
+evrv_o3_adjusted_model_child <- glm(
+  formula = o_absent ~ codetection_binary + age_cat + attend +
+            covid_vaccine_hx + flu_vaccine_hx + any_comorbidity,
+  data = evrv_data_child,
+  family = binomial(link = "logit")
+)
+
+tidy(evrv_o3_adjusted_model_child, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, conf.low, conf.high, p.value) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 2)
+  )
+
+```
+
+### Adult Only
+```{r}
+## Adjusted Regression Pediatric Only
+# Filter first: only participants with pos_sars_cov_2 == 1
+evrv_data_adult <- evrv_data |> mutate(child = case_when(age_cat == "18+ years" ~ 0, TRUE ~ 1)) |> filter(child == 0)
+
+table(evrv_data_adult$codetection_status, evrv_data_adult$o_absent)
+
+# Then run logistic regression among that subset
+evrv_o3_adjusted_model_adult <- glm(
+  formula = o_absent ~ codetection_binary +
+            covid_vaccine_hx + flu_vaccine_hx + any_comorbidity,
+  data = evrv_data_adult,
+  family = binomial(link = "logit")
+)
+
+tidy(evrv_o3_adjusted_model_adult, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, conf.low, conf.high, p.value) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 2)
+  )
+```
+
+# TABLE 8: Sensitivity Analysis
+## RV Sensitivity Analysis
+### Subset, exclude EVRV
+```{r}
+evrv_data_norv <- evrv_data |> 
+  filter(pos_evrv != 1 | is.na(pos_evrv))  # keep if not RV positive or missing
+```
+
+### Longer Symptom
+```{r}
+evrv_o1_adjusted_model_norv <- glm(
+  formula = o_longer_symptom ~ codetection_binary + age_cat + attend +
+            any_comorbidity +
+            covid_vaccine_hx + flu_vaccine_hx,
+  data = evrv_data_norv,
+  family = binomial(link = "logit")
+)
+
+# View summary
+summary(evrv_o1_adjusted_model_norv)
+
+# Get Odds Ratio and 95% CI
+tidy(evrv_o1_adjusted_model_norv, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, p.value, conf.low, conf.high) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 3)
+  )
+
+table(evrv_data_norv$codetection_status, evrv_data_norv$o_longer_symptom)
+```
+
+### Care-seeking
+
+```{r}
+### Longer Symptom
+evrv_o2_adjusted_model_norv <- glm(
+  formula = o_care_seeking ~ codetection_binary + age_cat + attend +
+            any_comorbidity +
+            covid_vaccine_hx + flu_vaccine_hx,
+  data = evrv_data_norv,
+  family = binomial(link = "logit")
+)
+
+# View summary
+summary(evrv_o2_adjusted_model_norv)
+
+# Get Odds Ratio and 95% CI
+tidy(evrv_o2_adjusted_model_norv, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, p.value, conf.low, conf.high) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 3)
+  )
+
+table(evrv_data_norv$codetection_status, evrv_data_norv$o_care_seeking)
+```
+
+### Absenteeism
+```{r}
+evrv_o3_adjusted_model_norv <- glm(
+  formula = o_absent ~ codetection_binary + age_cat + attend +
+            any_comorbidity +
+            covid_vaccine_hx + flu_vaccine_hx,
+  data = evrv_data_norv,
+  family = binomial(link = "logit")
+)
+
+# View summary
+summary(evrv_o3_adjusted_model_norv)
+
+# Get Odds Ratio and 95% CI
+tidy(evrv_o3_adjusted_model_norv, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, estimate, p.value, conf.low, conf.high) |>
+  rename(
+    odds_ratio = estimate,
+    ci_lower = conf.low,
+    ci_upper = conf.high,
+    p_value = p.value
+  ) |>
+  mutate(
+    odds_ratio = round(odds_ratio, 2),
+    ci_lower = round(ci_lower, 2),
+    ci_upper = round(ci_upper, 2),
+    p_value = round(p_value, 3)
+  )
+
+table(evrv_data_norv$codetection_status, evrv_data_norv$o_absent)
+```
+
+# ADDITIONAL ANALYSIS: REGRESSION
+```{r}
+library(broom)
+
+evrv_variables <- c(
+  "age_cat", "sex", "race", "hispanic", "attend",
+  "overall_health",
+  "hr_as", "hr_copd", "hr_hbp", "hr_imm", "hr_other",
+  "any_comorbidity", "smoking_status",
+  "flu_vaccine_hx", "covid_vaccine_hx",
+  "house_members", "house_children"
+)
+
+uni_results <- purrr::map_dfr(evrv_variables, function(varname) {
+  formula <- as.formula(paste("codetection_binary ~", varname))
+  model <- glm(formula, data = evrv_data, family = binomial)
+  broom::tidy(model, exponentiate = TRUE, conf.int = TRUE) |>
+    dplyr::mutate(term = paste(varname, term, sep = ":"))
+}, .id = "variable")
+```
+
+```{r}
+dplyr::filter(uni_results, p.value < 0.05)
+```
+
+```{r}
+clean_uni_table <- uni_results |>
+  filter(term != "(Intercept)") |>
+  mutate(
+    term = sub(".*?:", "", term),
+    OR = sprintf("%.2f", estimate),
+    CI_low = sprintf("%.2f", conf.low),
+    CI_high = sprintf("%.2f", conf.high),
+    p_value = ifelse(p.value < 0.001, "<0.001", sprintf("%.3f", p.value))
+  ) |>
+  select(variable, term, OR, CI_low, CI_high, p_value)
+
+print(clean_uni_table)
+```
+
+```{r}
+# Convert to factor and set reference level
+evrv_data$house_members <- factor(
+  evrv_data$house_members,
+  levels = c("Lives alone", "2-4 people", "5+ people")
+)
+
+# Fit logistic regression model
+house_model <- glm(
+  codetection_binary ~ house_members,
+  data = evrv_data,
+  family = binomial
+)
+
+# 3. Summarize model as odds ratios with 95% CI
+library(broom)
+
+broom::tidy(house_model, exponentiate = TRUE, conf.int = TRUE)
+
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+```{r}
+# Unadjusted logistic regression
+evrv_codet_sex <- glm(
+  sex ~ codetection_binary,
+  data = evrv_data,
+  family = binomial(link = "logit")
+)
+```
