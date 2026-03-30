@@ -1,5 +1,5 @@
 ---
-title: "Initial Primary/secondary infection data/descriptives"
+title: "Data cleaning and descriptives"
 format:
   html:
     code-fold: true
@@ -33,16 +33,19 @@ pacman::p_load(tidyverse,
                gt,
                gtsummary, # Used for summarizing data and creating tables
                furrr,  
+               tidylog,
                future,            # Parallelization
                gee, broom)          # Generalized estimating equations and tidying model results
 
 plan(multisession)
 
-# Resolving conflicts by prioritizing `tidylog` functions for logging transformations
-conflict_prefer_all("tidylog")
 
 # Ensure that the `dplyr::filter` function is preferred in case of conflicts
 conflicts_prefer(dplyr::filter)
+
+# Resolving conflicts by prioritizing `tidylog` functions for logging transformations
+conflict_prefer_all("tidylog")
+
 ```
 
 ## Read in and resave swab data
@@ -126,30 +129,47 @@ dat_swab <-
 
 ## Classify all the Open Array (OA) swabs as positive vs. negative
 
-TO DO: Change these to be the same classifications as Chintya's project
-
 Viruses classified so far (positive or inconclusive = positive):
 
 - SARS-CoV-2
-- RSV
-- Flu A
-- Flu B
-- hMPV (Human Metapneumovirus
-- C M Pneumo (Chlamydophila pneumoniae or Mycoplasma pneumoniae detection)
-- S Pneumo (Streptococcus pneumoniae)
-- EV Pan (Human Enterovirus)
-- HPIV 1/2 (Human Parainfluenza)
-- HIPIV 3/4
-- Rhinovirus (either of the detection statuses)
-- HCoV (Human Coronavirus) - 4 strain types
 
-How to classify Flu H1 strains?
+- RSV A
+- RSV B
+
+- Flu A*
+- Flu A H1
+- Flu A H3
+- Flu B
+
+- hMPV (Human Metapneumovirus)
+
+- EV Pan (Human Enterovirus)
+- EV D68
+
+- HPIV 1/2 or 3/4 (Human Parainfluenza)
+
+- Rhinovirus
+
+- HCoV Alpha (229E or NL63)
+- HCoV Beta (OC43 or HKU1)
+
+- Adenovirus
+
+# Check on flu A inconsistences
+
+```{r, eval=F}
+dat_swab_dm_clean |> 
+  filter(oa_elig_sx == 1) |>
+  filter(!(oa_flu_a_h1 %in% 1:2), !(oa_flu_a_h3 %in% 1:2), oa_flu_a_pan %in% 1:2) |>
+  select(ptid:asx_cli_ari_ili, contains("flu")) |>
+  write_csv(here::here("data/data-checks/flu_a_inconsistency.csv"))
+```
 
 
 ### Define a positive swab as a positive Open Array (OA) result
 
 ```{r}
-# Need to add in Flu types (H1N1 etc.)
+# Keep only dat swab results that were OA eligible due to symptoms, then only keep the minimal columns (ends in positive)
 dat_swab_minimum <- 
   dat_swab |>
   filter(oa_elig_sx == 1) |>
@@ -160,14 +180,23 @@ dat_swab_minimum <-
                              oa_rsv_b %in% 1:2 ~ 1,
                              TRUE ~ 0),
          
+         oa_flu_abc_pos = case_when(oa_flu_a_pan  %in% 1:2 ~ 1,
+                                  oa_flu_a_h1   %in% 1:2 ~ 1,
+                                  oa_flu_a_h3   %in% 1:2 ~ 1,
+                            oa_flu_b_pan %in% 1:2 ~ 1,
+                            oa_flu_c_pan %in% 1:2 ~ 1,
+                                TRUE ~ 0),
+         
          oa_flu_a_pos = case_when(oa_flu_a_pan  %in% 1:2 ~ 1,
+                                  oa_flu_a_h1   %in% 1:2 ~ 1,
+                                  oa_flu_a_h3   %in% 1:2 ~ 1,
                                 TRUE ~ 0),
          oa_flu_a_h1_pos = case_when(oa_flu_a_h1   %in% 1:2 ~ 1,
                                 TRUE ~ 0),
          oa_flu_a_h3_pos = case_when(oa_flu_a_h3   %in% 1:2 ~ 1,
                                 TRUE ~ 0),
-        # oa_flu_b_pos = case_when(oa_flu_b_pan  %in% 1:2 ~ 1,
-        #                        TRUE ~ 0),
+         oa_flu_b_pos = case_when(oa_flu_b_pan  %in% 1:2 ~ 1,
+                                TRUE ~ 0),
          oa_flu_pos = case_when(oa_flu_a_pan  %in% 1:2 ~ 1,
                              oa_flu_a_h1   %in% 1:2 ~ 1,
                              oa_flu_a_h3   %in% 1:2 ~ 1,
@@ -177,10 +206,10 @@ dat_swab_minimum <-
          oa_hmpv_pos = case_when(oa_hmpv %in% 1:2 ~ 1, #  Human Metapneumovirus (hMPV)
                                 TRUE ~ 0),
          
-         # cm_pneumo_pos = case_when(oa_c_m_pneumo %in% 1:2 ~ 1, # Chlamydophila pneumoniae or Mycoplasma pneumoniae detection 
-        #                         TRUE ~ 0),
-          oa_s_pneumo = case_when(oa_s_pneumo %in% 1:2 ~ 1, # 
-                                TRUE ~ 0),
+       #  oa_cm_pneumo_pos = case_when(oa_c_m_pneumo %in% 1:2 ~ 1, # Chlamydophila pneumoniae or Mycoplasma pneumoniae detection 
+       #                       TRUE ~ 0),
+        #  oa_s_pneumo_pos = case_when(oa_s_pneumo %in% 1:2 ~ 1, # 
+       #                         TRUE ~ 0),
          
           oa_ev_pos = case_when(oa_ev_pan %in% 1:2 ~ 1, # Human Enterovirus
                             oa_ev_d68 %in% 1:2 ~ 1,
@@ -226,11 +255,40 @@ dat_swab_minimum <-
   select(ptid, swab_dt, cli_1:asx_cli_ari_ili,
          ends_with("_pos"))
 
+
+# create a string of unique illnesses for counting. i.e. we don't want to double count flu a and flu a h1
+unique_illlnesses_key <- data.frame(illness =
+                        c("oa_sars_cov_2_pos",
+                       "oa_rsv_pos",
+                       "oa_flu_abc_pos",
+                       "oa_hmpv_pos",
+                    #   "oa_cm_pneumo_pos", # bacteria!
+                    #  "oa_s_pneumo",
+                      "oa_ev_pos",
+                      "oa_hpiv_pos",
+                      "oa_rhinovirus_pos",
+                      "oa_hcov_pos",
+                      "oa_adv_pos"
+                       ),
+                      illness_label = c("SARS-CoV-2",
+                                        "RSV",
+                                        "Influenza",
+                                        "HMPV",
+                                     #   "CM Pneumo",
+                                    #    "S Pneumo",
+                                        "EV",
+                                        "HPIV",
+                                        "Rhinovirus",
+                                        "HCOV",
+                                        "Adenovirus"
+                                        ))
 ```
 
 ## Extract illness episodes
 
 Definition: A new illness episode is defined as a positive swab that is at least 14 days after the last positive swab (if applicable). This applies to each pathogen.
+
+Could require a negative swab to be in between, though...
 
 ### Function
 
@@ -239,6 +297,7 @@ Definition: A new illness episode is defined as a positive swab that is at least
 # Use the AMR::get_episode function (https://msberends.github.io/AMR/reference/get_episode.html)
 # Note that case_free_days is inclusive of the 180 days
 get_illness_episode <- function(ptid_i, illness_j, case_free_days = 15){
+  # browser()
   positive_swabs <- dat_swab_minimum |>
     filter(ptid == ptid_i, .data[[illness_j]] == 1) |>
     arrange(swab_dt) 
@@ -249,7 +308,8 @@ get_illness_episode <- function(ptid_i, illness_j, case_free_days = 15){
   reframe(
     illness_start_dt = min(swab_dt),  # Start date of the illness episode
     illness_viral_shed_end_dt = max(swab_dt),  # Last positive swab date
-    illness_end_dt = illness_viral_shed_end_dt + days(180),  # Define illness end date as 180 days after last positive swab
+    illness_end_dt = illness_viral_shed_end_dt + days(14),  # Define illness end date as 14 days after last positive swab
+    illness_length_days = difftime(illness_end_dt, illness_start_dt, unit="days"),
     ari_1a_ever = max(ari_1a, na.rm=T),
     ari_1a_first_swab = case_when(row_number() == 1 ~ ari_1a, TRUE ~ 0)
   ) |> 
@@ -287,21 +347,79 @@ tictoc::toc() # takes 132 seconds without parallelization, 25 seconds with
 
 ## Initial descriptives
 
+```{r}
+all_illness_episodes |>
+  group_by(ptid, illness) |>
+  summarize(sum_specific_illness_episodes = max(illness_episode_n)) |>
+  ungroup() |>
+  distinct(ptid, illness, sum_specific_illness_episodes) |>
+  count(illness, sum_specific_illness_episodes) |>
+  arrange(illness, sum_specific_illness_episodes) |>
+  gt() |>
+  tab_header("Counts of participants with X number of illness episodes for each illness")
+
+all_illness_episodes |>
+  group_by(ptid, illness) |>
+  arrange(ptid, illness, illness_start_dt) |>
+  mutate(last_illness_end_dt = dplyr::lag(illness_end_dt)) |>
+  filter(illness_episode_n > 1) |>
+  mutate(days_since_last_episode = difftime(illness_start_dt, last_illness_end_dt, unit="days")) |>
+  group_by(illness) |>
+  summarize(mean_days_between_multiple_episodes = as.numeric(mean(days_since_last_episode)),
+            median_days_between_multiple_episodes = as.numeric(median(days_since_last_episode)),
+            min_days_between_multiple_episodes = as.numeric(min(days_since_last_episode)),
+            tenth_perc_days_between_multiple_episodes = as.numeric(quantile(days_since_last_episode, 0.1))
+            ) |>
+  gt() |>
+  fmt_number(decimals = 1) 
+
+all_illness_episodes |>
+  # only want to count up unique illnesses, i.e. don't double count all the flus
+  filter(illness %in% unique_illlnesses_key$illness) |>
+  group_by(ptid, illness) |>
+  # first, count up the number of illness episodes for each illness
+  summarize(sum_specific_illness_episodes = max(illness_episode_n)) |>
+  ungroup() |>
+  group_by(ptid) |>
+  # then, sum the number of illness episodes for each illness
+  summarize(sum_all_illness_episodes = sum(sum_specific_illness_episodes)) |>
+  ungroup() |>
+  count(sum_all_illness_episodes) |>
+  gt() |>
+  tab_header("Counts of participants with X number of illness episodes for any illness")
+```
+
+
+```{r}
+# pull the patient ids with a ton of episodes
+ptids_high_n_episodes <-
+  all_illness_episodes |>
+  # only want to count up unique illnesses, i.e. don't double count all the flus
+  filter(illness %in% unique_illlnesses_key$illness) |>
+  group_by(ptid, illness) |>
+  # first, count up the number of illness episodes for each illness
+  summarize(sum_specific_illness_episodes = max(illness_episode_n)) |>
+  ungroup() |>
+  group_by(ptid) |>
+  # then, sum the number of illness episodes for each illness
+  summarize(sum_all_illness_episodes = sum(sum_specific_illness_episodes)) |>
+  ungroup() |>
+  filter(sum_all_illness_episodes > 15) |>
+  pull(ptid)
+
+
+all_illness_episodes |>
+   filter(ptid %in% ptids_high_n_episodes)  |>
+  filter(illness %in% unique_illlnesses_key$illness) |>
+  arrange(ptid) |>
+  gt() |>
+  opt_table_font(size = 10) |>
+  opt_vertical_padding(scale = 0.25)
+```
+
 Sanity checks.
 
 ```{r eval=F}
-# add a variable among each ptid to loop thru to find secondary infections
-all_illness_episodes <-
-  all_illness_episodes |>
-  group_by(ptid) |>
-  arrange(illness_start_dt) |>
-  mutate(patient_episode_n = row_number()) |>
-  ungroup()
-
-# n=2535 had any illness
-all_illness_episodes |>
-  distinct(ptid)
-
 # calculate how many of each illness, and how many total illnesses they had
 illness_summaries <-
   all_illness_episodes |>
@@ -583,7 +701,8 @@ primary_one_row_secondary_each_col |>
   select(primary_pathogen_illness,
         ends_with("_N")
             ) |>
-  tbl_summary(by=primary_pathogen_illness) |>
+  tbl_summary(by=primary_pathogen_illness,
+                type = all_continuous() ~ "categorical") |>
   bold_labels() |>
   add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables)
   bold_p()
@@ -602,7 +721,9 @@ primary_one_row_secondary_each_col |>
     starts_with("secondary_pathogen_illness_days_60"),
       starts_with("secondary_pathogen_illness_days_90"),
          starts_with("secondary_pathogen_illness_days_180")) |>
-  tbl_summary(by="primary_pathogen_illness"
+  tbl_summary(by="primary_pathogen_illness",
+                type = all_continuous() ~ "categorical"
+
             ) |>
   bold_labels() |>
   add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables)
