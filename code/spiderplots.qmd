@@ -1,0 +1,282 @@
+---
+title: "Secondary infection plots"
+format: html
+editor: visual
+---
+
+```{r}
+knitr::opts_chunk$set(echo = T, warning=F, message=F)
+```
+
+```{r message=F, warning=F}
+pacman::p_load(tidyverse,
+               lubridate,
+               data.table,
+               ggradar,
+               RCurl, 
+               conflicted, # Handles naming conflicts between packages
+               waldo, 
+               arsenal,  # Useful for testing, comparison, and data wrangling
+               survival, 
+               survminer, # Used for survival analysis and plotting
+               janitor, 
+               GGally,     # Used for data cleaning and visualization
+               # tidylog,
+               sas7bdat, # Log transformations and SAS file support
+               gt,
+               gtsummary, # Used for summarizing data and creating tables
+               furrr,  
+               future,            # Parallelization
+               gee, broom)          # Generalized estimating equations and tidying model results
+
+# Resolving conflicts by prioritizing `tidylog` functions for logging transformations
+conflict_prefer_all("tidylog")
+
+# Ensure that the `dplyr::filter` function is preferred in case of conflicts
+conflicts_prefer(dplyr::filter)
+```
+
+```{r}
+primary_one_row_secondary_each_col <- read_rds( here::here("data/derived/primary_one_row_secondary_each_col.rds"))
+
+dat_hh <- read_rds( here::here("data/derived/dat_hh.rds"))
+dat_dem_enrl <- read_rds( here::here("data/derived/dat_dem_enrl.rds")) |>
+  left_join(dat_hh)
+
+first_blood_draw_dt <- min(dat_dem_enrl$blood_bl_date)
+interval_days <- 14
+
+dat_dem_enrl <- dat_dem_enrl |>
+  mutate(days_to_blood_draw = as.numeric(difftime(blood_bl_date, first_blood_draw_dt - 1, units = "days")),
+         enrollment_interval = factor(ceiling(days_to_blood_draw/interval_days)))
+```
+
+```{r}
+dat_ggradar_7 <-
+  primary_one_row_secondary_each_col |>
+  # filter(primary_pathogen_illness == "oa_hcov_oc43_pos") |>
+  select(primary_pathogen_illness_collapsed,
+         starts_with("secondary_pathogen_illness_days_7"),
+         -secondary_pathogen_illness_days_7_N) |>
+  rename_with(~ str_remove(.x, "^secondary_pathogen_illness_days_7_")) |>
+  group_by(primary_pathogen_illness_collapsed) |>
+  add_count() |>
+  group_by(primary_pathogen_illness_collapsed) |>
+  #  summarise(
+  #   across(HCOV:HMPV, ~ sum(.x, na.rm = TRUE)),
+  #   n = n(),
+  #   .groups = "drop"
+  # )
+  summarise(
+    # mean(.x) gives proportion of 1’s in each column
+  # * 100 converts to percent
+    across(HCOV:HMPV, ~ mean(.x, na.rm = TRUE) * 100),
+    .groups = "drop"
+  )
+
+pathogen_names <- primary_one_row_secondary_each_col |> distinct(primary_pathogen_illness_collapsed) |> pull(primary_pathogen_illness_collapsed)
+
+```
+
+```{r}
+
+```
+
+## Heatmap
+```{r}
+make_ggradar_data <- function(days){
+primary_one_row_secondary_each_col |>
+  # filter(primary_pathogen_illness == "oa_hcov_oc43_pos") |>
+  select(primary_pathogen_illness_collapsed,
+         starts_with(paste0("secondary_pathogen_illness_days_", days)),
+         -ends_with("_N")) |>
+  rename_with(~ str_remove(.x, paste0("^secondary_pathogen_illness_days_", days, "_"))) |>
+  group_by(primary_pathogen_illness_collapsed) |>
+  add_count() |>
+  group_by(primary_pathogen_illness_collapsed, n) |>
+  #  summarise(
+  #   across(HCOV:HMPV, ~ sum(.x, na.rm = TRUE)),
+  #   n = n(),
+  #   .groups = "drop"
+  # )
+  summarise(
+    # mean(.x) gives proportion of 1’s in each column
+  # * 100 converts to percent
+    across(pathogen_names, ~ mean(.x, na.rm = TRUE) * 100),
+    .groups = "drop"
+  )
+}
+
+```
+
+
+```{r fig.height=5, fig.width=9}
+
+
+plots_heatmap <-
+  map(c(7,14,30,60,90,180), function(x){
+  
+    df <- 
+      make_ggradar_data(x) |> 
+      pivot_longer(HCOV:RSV, names_to = "secondary_pathogen",
+               values_to = "perc")  |>
+     mutate(days = x) 
+    
+    max_value <- max(df$perc, na.rm=T)
+  
+    df |>
+  ggplot(aes(primary_pathogen_illness_collapsed, secondary_pathogen,
+             fill = perc)) +
+  geom_tile(col="white")  +
+   scale_fill_viridis_c(
+  option = "C",
+  limits = c(0, max_value),
+  breaks = scales::pretty_breaks(n = 4)
+) +
+    # labs(title = paste0(x, " days"),
+    #      x = "Primary virus",
+    #      y = "Secondary virus",
+    #      fill = "%") +
+      labs(
+  title = paste0(x, " days"),
+  x = NULL,
+  y = NULL,
+  fill = "%"
+) +
+      theme_minimal() +
+      theme( axis.text.x = element_text(angle = 45, vjust = 1, hjust = 1)) +
+      theme(
+    plot.title = element_text(
+      face = "bold",
+      hjust = 0.5,
+      margin = margin(b = 2)
+    ),
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    panel.background = element_blank(),
+    plot.background = element_blank()
+  ) + theme(
+  axis.text.x = element_text(
+    angle = 45,
+    hjust = 1,
+    vjust = 1,
+    margin = margin(t = -2),
+    
+  ),
+  axis.text.y = element_text(
+    margin = margin(r = -2)
+  )
+)
+}
+)
+
+final_plot <-
+  ggarrange(
+  plotlist = plots_heatmap,
+  ncol = 3,
+  nrow = 2# ,
+  # labels = "AUTO" #,
+  # common.legend = TRUE,
+  # legend = "right"
+) 
+annotate_figure(
+  final_plot,
+  bottom = text_grob("Primary virus", size = 12),
+  left   = text_grob("Secondary virus", size = 12, rot = 90)
+)
+```
+
+## Spiderplots
+
+```{r}
+make_ggradar_data(180) |>
+  summarise(max_val = max(unlist(across(-(1:2))), na.rm = TRUE))
+
+plots_ggradar <- map(c(7,14,30,60,90,180),
+    
+    function(x){
+  
+  dat_ggradar <- make_ggradar_data(x) |> select(-n)
+  
+  dat_ggradar |>
+  ggradar(
+    values.radar = c("0%", "25%", "50%"),
+    grid.min = 0,
+    grid.mid = 25,
+    grid.max = 50,
+    group.point.size = 1,
+     group.colours = c("#0072B2", "#E69F00", "#009E73", "#CC79A7",
+                    "darkblue", "red", "#F0E442", "purple3",
+                    "gray10"),
+  ) +
+  labs(
+    title = paste0("Secondary infections within ", x, " days"),
+    color = "Primary virus"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.background = element_rect(fill = "#fbf9f4", color = NA),
+    panel.background = element_rect(fill = "#fbf9f4", color = NA),
+    panel.grid.major = element_line(color = "grey85", linewidth = 0.3),
+    panel.grid.minor = element_blank(),
+    
+    plot.title = element_text(
+      size = 14,
+      face = "bold",
+      color = "#2a475e",
+      hjust = 0
+    ),
+    
+    legend.position = "right",
+    legend.title = element_text(face = "bold"),
+    legend.key = element_rect(fill = "#fbf9f4", color = NA)
+  ) #+ 
+#     theme(
+#     legend.title = element_text(size = 14, face = "bold"),
+#     legend.text  = element_text(size = 12),
+#     legend.key.size = unit(1.2, "cm")
+# )
+  })
+
+ggarrange(
+  plotlist = plots_ggradar,
+  ncol = 3, nrow = 2,
+  labels = "AUTO",
+  common.legend = TRUE,
+  legend = "right"
+)
+
+make_ggradar_data(180)
+
+dat_ggradar_7 |>
+  ggradar(
+    values.radar = c("0%", "20%", "40%"),
+     grid.min = 0,
+  grid.mid = 20,
+  grid.max = 40,
+   group.colours = c("#0072B2", "#E69F00", "#009E73", "#CC79A7",
+                    "darkblue", "red", "#F0E442", "purple3",
+                    "gray10"),
+     # font.radar = "roboto",
+   # grid.label.size = 13,  # Affects the grid annotations (0%, 50%, etc.)
+    # axis.label.size = 8.5, # Afftects the names of the variables
+    group.point.size = 3   # Simply the size of the point 
+  ) + 
+  # labs(title = "Secondary infections within  days") + 
+  theme(
+      plot.background = element_rect(fill = "#fbf9f4", color = "#fbf9f4"),
+      panel.background = element_rect(fill = "#fbf9f4", color = "#fbf9f4"),
+      # plot.title.position = "plot", # slightly different from default
+      plot.title = element_text(
+       # family = "lobstertwo", 
+        size = 14,
+        face = "bold", 
+        color = "#2a475e"
+    )
+  )
+```
+
+The avg child under 5 had an avg of \_\_\_ events observed each respiratory season
+
+Among 460 influenza episodes, XX were infected with another virus within 60 days.
+
+We will be examining

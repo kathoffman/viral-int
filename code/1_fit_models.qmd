@@ -35,6 +35,7 @@ pacman::p_load(tidyverse,
                gtsummary, # Used for summarizing data and creating tables
                furrr,  
                future,            # Parallelization
+               ggstance, # position_dodgev
                gee, broom)          # Generalized estimating equations and tidying model results
 
 plan(multisession)
@@ -44,6 +45,7 @@ conflict_prefer_all("tidylog")
 
 # Ensure that the `dplyr::filter` function is preferred in case of conflicts
 conflicts_prefer(dplyr::filter)
+conflicts_prefer(ggplot2::geom_errorbarh)
 ```
 
 ```{r}
@@ -163,8 +165,7 @@ base_ids <- dat_dem_enrl |>
                         18 >= 18 ~ "18-49 yr"),
     study_end_time = as.numeric(study_end_date - study_start_date),
     withdrawal_end_time = as.numeric(withdrawal_date - study_start_date),
-    censoring_time = pmin(study_end_time, withdrawal_end_time, na.rm =
-                            T)
+    censoring_time = pmin(study_end_time, withdrawal_end_time, na.rm = T)
   ) |>
   left_join(var_attend) |>
   left_join(var_hh_children) |>
@@ -203,8 +204,8 @@ base_ids |>
 ```
 
 ```{r}
-primary_one_row_secondary_each_col |> count(primary_pathogen_illness) |>
-  left_join(outcome_labs |> rename(primary_pathogen_illness	 = outcome_pathogen)) |>
+primary_one_row_secondary_each_col |> count(primary_pathogen_illness_collapsed) |>
+  left_join(outcome_labs |> rename(primary_pathogen_illness_collapsed	 = outcome_pathogen)) |>
   arrange(desc(n)) |>
   select(outcome_pathogen_label, n) |>
   drop_na(outcome_pathogen_label) |>
@@ -227,7 +228,7 @@ make_intermediate_tv_data <- function(exposure_pathogen, days_to_positive){
     # again using the primary dataset
     primary_one_row_secondary_each_col |>
     # keep only the exposure pathogen of interest 
-    filter(primary_pathogen_illness == exposure_pathogen) |>
+    filter(primary_pathogen_illness_collapsed == exposure_pathogen) |>
     # now we only need the time that exposure illness epsiode began began
     select(ptid, 
            primary_pathogen_illness_start_dt) |>
@@ -287,7 +288,7 @@ make_tv_data <- function(exposure_pathogen, outcome_pathogen) {
     # only keep ptids that are in the base id cohort dataset
     filter(ptid %in% base_ids$ptid) |>
     # keep only the pathogen of interest, e.g. sars-cov-2
-    filter(primary_pathogen_illness == outcome_pathogen) |>
+    filter(primary_pathogen_illness_collapsed == outcome_pathogen) |>
     group_by(ptid) 
   
   # Decide whether to keep the 1st or the 2nd second instance of the outcome pathogen (if either are applicable) based on what the exposure pathogen is.
@@ -313,7 +314,7 @@ make_tv_data <- function(exposure_pathogen, outcome_pathogen) {
     dat_outcome_time_tmp2 |>
     # compute the time of the outcome relative to the study start date, since we are working on the calendar time scale
     mutate(time_of_secondary_infection = as.numeric(primary_pathogen_illness_start_dt - study_start_date)) |>
-    select(ptid, time_of_secondary_infection, secondary_infection_illness_type = primary_pathogen_illness) |>
+    select(ptid, time_of_secondary_infection, secondary_infection_illness_type = primary_pathogen_illness_collapsed) |>
     ungroup() |>
     # everyone in this dataset has a infection event (we will add back in the rest of the cohort later)
     mutate(event_secondary_infection = 1)
@@ -472,9 +473,6 @@ get_cox_results <-  function(exposure_pathogen, outcome_pathogen) {
   if(exposure_pathogen == outcome_pathogen){
   cox_fit <-
     coxph(Surv(tstart, tstop, status) ~
-           
-            # primary_within_7d +
-            # primary_within_14d +
             primary_within_30d +
             primary_within_60d +
             primary_within_90d +
@@ -573,8 +571,8 @@ make_cox_result_plot <- function(exposure_pathogen, outcome_pathogen) {
 
 ```{r}
 pathogen_grid <- expand_grid(
-  exposure_pathogen = unique(primary_one_row_secondary_each_col$primary_pathogen_illness),
-  outcome_pathogen =  unique(primary_one_row_secondary_each_col$primary_pathogen_illness)
+  exposure_pathogen = unique(primary_one_row_secondary_each_col$primary_pathogen_illness_collapsed),
+  outcome_pathogen =  unique(primary_one_row_secondary_each_col$primary_pathogen_illness_collapsed)
 )# |>
  # filter(exposure_pathogen != outcome_pathogen)
 
@@ -620,12 +618,12 @@ plot_one_exposure <- function(exposure_pathogen){
   mutate(term_label = fct_relabel(
       term,
       ~ c(
-        "primary_within_7d"  = "7",
-        "primary_within_14d" = "14",
-        "primary_within_30d" = "30",
-        "primary_within_60d" = "60",
-        "primary_within_90d" = "90",
-        "primary_within_180d" = "180"
+        "primary_within_7d"  = "1-7",
+        "primary_within_14d" = "8-14",
+        "primary_within_30d" = "15-30",
+        "primary_within_60d" = "31-60",
+        "primary_within_90d" = "61-90",
+        "primary_within_180d" = "91-180"
       )[.x]
     ))|>
     tidyr::drop_na(term_label) |>
@@ -684,12 +682,12 @@ all_results_cox_only |>
     term_label = fct_relabel(
       term,
       ~ c(
-        "primary_within_7d"   = "7",
-        "primary_within_14d"  = "14",
-        "primary_within_30d"  = "30",
-        "primary_within_60d"  = "60",
-        "primary_within_90d"  = "90",
-        "primary_within_180d" = "180"
+        "primary_within_7d"  = "1-7",
+        "primary_within_14d" = "8-14",
+        "primary_within_30d" = "15-30",
+        "primary_within_60d" = "31-60",
+        "primary_within_90d" = "61-90",
+        "primary_within_180d" = "91-180"
       )[.x]
     )
   ) |>
@@ -776,12 +774,12 @@ all_results_cox_only |>
   mutate(term_label = fct_relabel(
       term,
       ~ c(
-        "primary_within_7d"  = "7",
-        "primary_within_14d" = "14",
-        "primary_within_30d" = "30",
-        "primary_within_60d" = "60",
-        "primary_within_90d" = "90",
-        "primary_within_180d" = "180"
+        "primary_within_7d"  = "1-7",
+        "primary_within_14d" = "8-14",
+        "primary_within_30d" = "15-30",
+        "primary_within_60d" = "31-60",
+        "primary_within_90d" = "61-90",
+        "primary_within_180d" = "91-180"
       )[.x]
     ))|>
     tidyr::drop_na(term_label) |>
@@ -831,11 +829,6 @@ all_results_cox_only |>
     facet_grid(outcome_pathogen_label ~ exposure_pathogen_label)
 ```
 
-
-
-
-
-
 ### Plots (individual)
 
 ```{r results="asis", fig.height=3, fig.width=4, eval=F}
@@ -876,12 +869,12 @@ all_results_cox_only |>
   mutate(term_label = fct_relabel(
       term,
       ~ c(
-        "primary_within_7d"  = "7",
-        "primary_within_14d" = "14",
-        "primary_within_30d" = "30",
-        "primary_within_60d" = "60",
-        "primary_within_90d" = "90",
-        "primary_within_180d" = "180"
+        "primary_within_7d"  = "1-7",
+        "primary_within_14d" = "8-14",
+        "primary_within_30d" = "15-30",
+        "primary_within_60d" = "31-60",
+        "primary_within_90d" = "61-90",
+        "primary_within_180d" = "91-180"
       )[.x]
     ))|>
    # tidyr::drop_na(term_label) |>
@@ -938,12 +931,12 @@ all_results_cox_only |>
   mutate(term_label = fct_relabel(
       term,
       ~ c(
-        "primary_within_7d"  = "7",
-        "primary_within_14d" = "14",
-        "primary_within_30d" = "30",
-        "primary_within_60d" = "60",
-        "primary_within_90d" = "90",
-        "primary_within_180d" = "180"
+        "primary_within_7d"  = "1-7",
+        "primary_within_14d" = "8-14",
+        "primary_within_30d" = "15-30",
+        "primary_within_60d" = "31-60",
+        "primary_within_90d" = "61-90",
+        "primary_within_180d" = "91-180"
       )[.x]
     ))|>
     tidyr::drop_na(term_label) |>
@@ -983,15 +976,15 @@ all_results_cox_only |>
         ) +
     facet_wrap( ~ outcome_pathogen_label, nrow=2) 
 ```
+#### RSV
 
-<!-- #### RSV -->
-```{r fig.height=6, fig.width=8, eval=F}
-all_results_cox_only |>
-    filter(exposure_pathogen == "oa_rsv_pos") |>
+```{r eval=F}
+dat_plot_rsv <-
+  all_results_cox_only |>
+    filter(exposure_pathogen == "RSV") |>
     filter(str_detect(term, "primary_within_")) |>
-  filter(outcome_pathogen != "oa_ev_pan_pos",
-         !str_detect(outcome_pathogen, "rsv")
-        ) |>
+  filter(outcome_pathogen != "RSV") |>
+  #       outcome_pathogen != "oa_adv_pos") |>
   # filter(exposure_pathogen == "oa_human_cov_pos") |>
  mutate(term = fct_rev(fct_relevel(term, "primary_within_7d",
                                   "primary_within_14d",
@@ -1002,22 +995,22 @@ all_results_cox_only |>
   mutate(term_label = fct_relabel(
       term,
       ~ c(
-        "primary_within_7d"  = "7",
-        "primary_within_14d" = "14",
-        "primary_within_30d" = "30",
-        "primary_within_60d" = "60",
-        "primary_within_90d" = "90",
-        "primary_within_180d" = "180"
+        "primary_within_7d"  = "1-7",
+        "primary_within_14d" = "8-14",
+        "primary_within_30d" = "15-30",
+        "primary_within_60d" = "31-60",
+        "primary_within_90d" = "61-90",
+        "primary_within_180d" = "91-180"
       )[.x]
     ))|>
     tidyr::drop_na(term_label) |>
 
   mutate(term_label = fct_drop(term_label)
   ) |>
-  left_join(outcome_labs) |>
-  mutate(outcome_pathogen_label = case_when(is.na(outcome_pathogen_label) ~ outcome_pathogen,
-                                            TRUE ~ outcome_pathogen_label),
-         outcome_pathogen_label = paste0(outcome_pathogen_label, " (", n_secondary_events, " events)")) |>
+  # left_join(outcome_labs) |>
+  #mutate(outcome_pathogen_label = case_when(is.na(outcome_pathogen_label) ~ outcome_pathogen,
+  #                                          TRUE ~ outcome_pathogen_label),
+  #       outcome_pathogen_label = paste0(outcome_pathogen_label, " (", n_secondary_events, " events)")) |>
     filter(hr >= 0.001) |>
    # filter(!is.infinite(conf.high)) |>
    mutate(hr = case_when(is.infinite(conf.high) ~ NA_real_, TRUE ~ hr),
@@ -1035,8 +1028,8 @@ all_results_cox_only |>
    ) +
    labs(x = "Hazard Ratio (95% CI)",
         y = "Primary pathogen\nwithin __ days",
-        title = "Adjusted hazard ratios for recent primary RSV (A or B) infection on a secondary infection",
-        subtitle = paste0("Total primary infections: n=", n_rsv)
+        title = "Adjusted hazard ratios for recent primary Adenovirus infection on a secondary infection" #,
+        # subtitle = paste0("Total primary infections: n=", n_adenovirus)
        # title = paste0("Exposure: "), 
        # subtitle = paste0("Outcome: ", outcome_pathogen)
         ) +
@@ -1045,81 +1038,17 @@ all_results_cox_only |>
         plot.subtitle = element_text(size = 10),
         axis.title.y = element_text(angle=0, vjust=.5)
         ) +
-    facet_wrap( ~ outcome_pathogen_label, nrow=3) 
+    facet_wrap( ~ outcome_pathogen, nrow=3) 
 ```
-
-<!-- #### Rhinovirus -->
-
-```{r, eval=F}
-all_results_cox_only |>
-    filter(exposure_pathogen == "oa_rhinovirus_pos") |>
-    filter(str_detect(term, "primary_within_")) |>
-  filter(outcome_pathogen != "oa_ev_pan_pos",
-         outcome_pathogen != "oa_rhinovirus_pos") |>
-  # filter(exposure_pathogen == "oa_human_cov_pos") |>
- mutate(term = fct_rev(fct_relevel(term, "primary_within_7d",
-                                  "primary_within_14d",
-                             "primary_within_30d",
-                             "primary_within_60d",
-                             "primary_within_90d"
-                             ))) |>
-  mutate(term_label = fct_relabel(
-      term,
-      ~ c(
-        "primary_within_7d"  = "7",
-        "primary_within_14d" = "14",
-        "primary_within_30d" = "30",
-        "primary_within_60d" = "60",
-        "primary_within_90d" = "90",
-        "primary_within_180d" = "180"
-      )[.x]
-    ))|>
-    tidyr::drop_na(term_label) |>
-
-  mutate(term_label = fct_drop(term_label)
-  ) |>
-  left_join(outcome_labs) |>
-  mutate(outcome_pathogen_label = case_when(is.na(outcome_pathogen_label) ~ outcome_pathogen,
-                                            TRUE ~ outcome_pathogen_label),
-         outcome_pathogen_label = paste0(outcome_pathogen_label, " (", n_secondary_events, " events)")) |>
-    filter(hr >= 0.001) |>
-   # filter(!is.infinite(conf.high)) |>
-   mutate(hr = case_when(is.infinite(conf.high) ~ NA_real_, TRUE ~ hr),
-          conf.low =  case_when(is.infinite(conf.high) ~ NA_real_, TRUE ~ conf.low),
-          conf.high =  case_when(is.infinite(conf.high) ~ NA_real_, TRUE ~ conf.high)
-                         ) |>
-    ggplot(aes(x = hr, y = term_label, xmin = conf.low, xmax = conf.high )) +
-    geom_point(shape=15) + 
-    geom_errorbarh(width=.1) +
-   geom_vline(xintercept = 1, linetype = "dashed") +
-   theme_bw() +
-   theme(
-    strip.text = element_text(face = "bold"),
-    strip.background = element_rect(fill = "white", color = NA)
-   ) +
-   labs(x = "Hazard Ratio (95% CI)",
-        y = "Primary pathogen\nwithin __ days",
-        title = "Adjusted hazard ratios for recent primary Rhinovirus infection on a secondary infection",
-        subtitle = paste0("Total primary infections: n=", n_rhinovirus)
-       # title = paste0("Exposure: "), 
-       # subtitle = paste0("Outcome: ", outcome_pathogen)
-        ) +
-   coord_cartesian(xlim=c(0,5)) +
-  theme(# plot.title = element_text(size = 10),
-        plot.subtitle = element_text(size = 10),
-        axis.title.y = element_text(angle=0, vjust=.5)
-        ) +
-    facet_wrap( ~ outcome_pathogen_label, nrow=3) 
-```
-
-#### Adenovirus
 
 ```{r}
-all_results_cox_only |>
-    filter(exposure_pathogen == "oa_adv_pos") |>
+
+dat_plot_rsv <-
+  all_results_cox_only |>
+    filter(exposure_pathogen == "RSV") |>
     filter(str_detect(term, "primary_within_")) |>
-  filter(outcome_pathogen != "oa_ev_pan_pos",
-         outcome_pathogen != "oa_adv_pos") |>
+  filter(outcome_pathogen != "RSV") |>
+  #       outcome_pathogen != "oa_adv_pos") |>
   # filter(exposure_pathogen == "oa_human_cov_pos") |>
  mutate(term = fct_rev(fct_relevel(term, "primary_within_7d",
                                   "primary_within_14d",
@@ -1130,49 +1059,344 @@ all_results_cox_only |>
   mutate(term_label = fct_relabel(
       term,
       ~ c(
-        "primary_within_7d"  = "7",
-        "primary_within_14d" = "14",
-        "primary_within_30d" = "30",
-        "primary_within_60d" = "60",
-        "primary_within_90d" = "90",
-        "primary_within_180d" = "180"
+        "primary_within_7d"  = "1-7",
+        "primary_within_14d" = "8-14",
+        "primary_within_30d" = "15-30",
+        "primary_within_60d" = "31-60",
+        "primary_within_90d" = "61-90",
+        "primary_within_180d" = "91-180"
       )[.x]
     ))|>
     tidyr::drop_na(term_label) |>
 
   mutate(term_label = fct_drop(term_label)
   ) |>
-  left_join(outcome_labs) |>
-  mutate(outcome_pathogen_label = case_when(is.na(outcome_pathogen_label) ~ outcome_pathogen,
-                                            TRUE ~ outcome_pathogen_label),
-         outcome_pathogen_label = paste0(outcome_pathogen_label, " (", n_secondary_events, " events)")) |>
+  # left_join(outcome_labs) |>
+  #mutate(outcome_pathogen_label = case_when(is.na(outcome_pathogen_label) ~ outcome_pathogen,
+  #                                          TRUE ~ outcome_pathogen_label),
+  #       outcome_pathogen_label = paste0(outcome_pathogen_label, " (", n_secondary_events, " events)")) |>
     filter(hr >= 0.001) |>
    # filter(!is.infinite(conf.high)) |>
    mutate(hr = case_when(is.infinite(conf.high) ~ NA_real_, TRUE ~ hr),
           conf.low =  case_when(is.infinite(conf.high) ~ NA_real_, TRUE ~ conf.low),
           conf.high =  case_when(is.infinite(conf.high) ~ NA_real_, TRUE ~ conf.high)
-                         ) |>
-    ggplot(aes(x = hr, y = term_label, xmin = conf.low, xmax = conf.high )) +
-    geom_point(shape=15) + 
-    geom_errorbarh(width=.1) +
-   geom_vline(xintercept = 1, linetype = "dashed") +
+                         ) # |>
+#     ggplot(aes(x = hr,
+#                y = term_label,
+#                col=outcome_pathogen,
+#                xmin = conf.low, xmax = conf.high )) +
+#     geom_point(shape=15, position = pos) + 
+#     geom_errorbarh(width=.1, position = pos) +
+#    geom_vline(xintercept = 1, linetype = "dashed") +
+#    theme_bw() +
+#    theme(
+#     strip.text = element_text(face = "bold"),
+#     strip.background = element_rect(fill = "white", color = NA)
+#    ) +
+#    labs(x = "Hazard Ratio (95% CI)",
+#         y = "Primary infection\nwithin __ days",
+#         title = "Adjusted hazard ratios for a recent symptomatic RSV infection\non a secondary symptomatic viral infection",
+#         color = "Secondary\nsymptomatic\ninfection"# ,
+#       #  shape = "Secondary\nsymptomatic\ninfection"
+#         # subtitle = paste0("Total primary infections: n=", n_adenovirus)
+#        # title = paste0("Exposure: "), 
+#        # subtitle = paste0("Outcome: ", outcome_pathogen)
+#         ) +
+#    coord_cartesian(xlim=c(0,5), expand=c(0,0)) +
+#   theme(# plot.title = element_text(size = 10),
+#         plot.subtitle = element_text(size = 10),
+#         axis.title.y = element_text(angle=0, vjust=.5)
+#         ) +
+#   scale_color_manual(values = c(
+#   "#4477AA",
+#   "#66CCEE",
+#   "#228833",
+#   "#CCBB44",
+#   "#EE6677",
+#   "#AA3377",
+#   "#BBBBBB",
+#   "#000000"
+# ))
+```
+
+#### SARS COV 2
+```{r}
+
+dat_plot_sars <-
+  all_results_cox_only |>
+    filter(exposure_pathogen == "SC2") |>
+    filter(str_detect(term, "primary_within_")) |>
+  filter(outcome_pathogen != "SC2") |>
+  #       outcome_pathogen != "oa_adv_pos") |>
+  # filter(exposure_pathogen == "oa_human_cov_pos") |>
+ mutate(term = fct_rev(fct_relevel(term, "primary_within_7d",
+                                  "primary_within_14d",
+                             "primary_within_30d",
+                             "primary_within_60d",
+                             "primary_within_90d"
+                             ))) |>
+  mutate(term_label = fct_relabel(
+      term,
+      ~ c(
+        "primary_within_7d"  = "1-7",
+        "primary_within_14d" = "8-14",
+        "primary_within_30d" = "15-30",
+        "primary_within_60d" = "31-60",
+        "primary_within_90d" = "61-90",
+        "primary_within_180d" = "91-180"
+      )[.x]
+    ))|>
+    tidyr::drop_na(term_label) |>
+
+  mutate(term_label = fct_drop(term_label)
+  ) |>
+  # left_join(outcome_labs) |>
+  #mutate(outcome_pathogen_label = case_when(is.na(outcome_pathogen_label) ~ outcome_pathogen,
+  #                                          TRUE ~ outcome_pathogen_label),
+  #       outcome_pathogen_label = paste0(outcome_pathogen_label, " (", n_secondary_events, " events)")) |>
+    filter(hr >= 0.001) |>
+   # filter(!is.infinite(conf.high)) |>
+   mutate(hr = case_when(is.infinite(conf.high) ~ NA_real_, TRUE ~ hr),
+          conf.low =  case_when(is.infinite(conf.high) ~ NA_real_, TRUE ~ conf.low),
+          conf.high =  case_when(is.infinite(conf.high) ~ NA_real_, TRUE ~ conf.high)
+                         ) # |>
+#     ggplot(aes(x = hr,
+#                y = term_label,
+#                col=outcome_pathogen,
+#                xmin = conf.low, xmax = conf.high )) +
+#     geom_point(shape=15, position = pos) + 
+#     geom_errorbarh(width=.1, position = pos) +
+#    geom_vline(xintercept = 1, linetype = "dashed") +
+#    theme_bw() +
+#    theme(
+#     strip.text = element_text(face = "bold"),
+#     strip.background = element_rect(fill = "white", color = NA)
+#    ) +
+#    labs(x = "Hazard Ratio (95% CI)",
+#         y = "Primary infection\nwithin __ days",
+#         title = "Adjusted hazard ratios for a recent symptomatic SARS-CoV-2 infection\non a secondary symptomatic viral infection",
+#         color = "Secondary\nsymptomatic\ninfection"# ,
+#       #  shape = "Secondary\nsymptomatic\ninfection"
+#         # subtitle = paste0("Total primary infections: n=", n_adenovirus)
+#        # title = paste0("Exposure: "), 
+#        # subtitle = paste0("Outcome: ", outcome_pathogen)
+#         ) +
+#    coord_cartesian(xlim=c(0,5), expand=c(0,0)) +
+#   theme(# plot.title = element_text(size = 10),
+#         plot.subtitle = element_text(size = 10),
+#         axis.title.y = element_text(angle=0, vjust=.5)
+#         ) +
+#   scale_color_manual(values = c(
+#   "#4477AA",
+#   "#66CCEE",
+#   "#228833",
+#   "#CCBB44",
+#   "#EE6677",
+#   "#AA3377",
+#   "#BBBBBB",
+#   "#000000"
+# ))
+```
+
+#### Flu
+
+```{r}
+dat_plot_flu <-
+  all_results_cox_only |>
+    filter(exposure_pathogen == "FLU") |>
+    filter(str_detect(term, "primary_within_")) |>
+  filter(outcome_pathogen != "FLU") |>
+  #       outcome_pathogen != "oa_adv_pos") |>
+  # filter(exposure_pathogen == "oa_human_cov_pos") |>
+ mutate(term = fct_rev(fct_relevel(term, "primary_within_7d",
+                                  "primary_within_14d",
+                             "primary_within_30d",
+                             "primary_within_60d",
+                             "primary_within_90d"
+                             ))) |>
+  mutate(term_label = fct_relabel(
+      term,
+      ~ c(
+          "primary_within_7d"  = "1-7",
+        "primary_within_14d" = "8-14",
+        "primary_within_30d" = "15-30",
+        "primary_within_60d" = "31-60",
+        "primary_within_90d" = "61-90",
+        "primary_within_180d" = "91-180"
+      )[.x]
+    ))|>
+    tidyr::drop_na(term_label) |>
+
+  mutate(term_label = fct_drop(term_label)
+  ) |>
+  # left_join(outcome_labs) |>
+  #mutate(outcome_pathogen_label = case_when(is.na(outcome_pathogen_label) ~ outcome_pathogen,
+  #                                          TRUE ~ outcome_pathogen_label),
+  #       outcome_pathogen_label = paste0(outcome_pathogen_label, " (", n_secondary_events, " events)")) |>
+    filter(hr >= 0.001) |>
+   # filter(!is.infinite(conf.high)) |>
+   mutate(hr = case_when(is.infinite(conf.high) ~ NA_real_, TRUE ~ hr),
+          conf.low =  case_when(is.infinite(conf.high) ~ NA_real_, TRUE ~ conf.low),
+          conf.high =  case_when(is.infinite(conf.high) ~ NA_real_, TRUE ~ conf.high)
+                         )
+
+# |>
+#     ggplot(aes(x = hr,
+#                y = term_label,
+#                col=outcome_pathogen,
+#                xmin = conf.low, xmax = conf.high )) +
+#     geom_point(shape=15, position = pos) + 
+#     geom_errorbarh(width=.1, position = pos) +
+#    geom_vline(xintercept = 1, linetype = "dashed") +
+#    theme_bw() +
+#    theme(
+#     strip.text = element_text(face = "bold"),
+#     strip.background = element_rect(fill = "white", color = NA)
+#    ) +
+#    labs(x = "Hazard Ratio (95% CI)",
+#         y = "Primary infection\nwithin __ days",
+#         title = "Adjusted hazard ratios for a recent symptomatic Influenza infection\non a secondary symptomatic viral infection",
+#         color = "Secondary\nsymptomatic\ninfection"# ,
+#       #  shape = "Secondary\nsymptomatic\ninfection"
+#         # subtitle = paste0("Total primary infections: n=", n_adenovirus)
+#        # title = paste0("Exposure: "), 
+#        # subtitle = paste0("Outcome: ", outcome_pathogen)
+#         ) +
+#    coord_cartesian(xlim=c(0,5), expand=c(0,0)) +
+#   theme(# plot.title = element_text(size = 10),
+#         plot.subtitle = element_text(size = 10),
+#         axis.title.y = element_text(angle=0, vjust=.5)
+#         ) +
+#   scale_color_manual(values = c(
+#   "#4477AA",
+#   "#66CCEE",
+#   "#228833",
+#   "#CCBB44",
+#   "#EE6677",
+#   "#AA3377",
+#   "#BBBBBB",
+#   "#000000"
+# ))
+```
+
+#### Combined
+
+##### KAT NEEDS TO DBL CHECK THE PROTOCOL FOR CONTINUED TESTING FOR OTHER VIRUSES
+
+```{r}
+pos <- position_dodge(width = .8)
+
+dat_plot <-
+  bind_rows(dat_plot_flu, dat_plot_sars, dat_plot_rsv) |>
+  mutate(exposure_pathogen = case_when(
+     exposure_pathogen == "SC2" ~ "SARS-CoV-2",
+         exposure_pathogen == "FLU" ~ "Influenza",
+TRUE ~ exposure_pathogen
+  )) |>
+  mutate(outcome_pathogen = case_when(
+    outcome_pathogen == "SC2" ~ "SARS-CoV-2",
+    outcome_pathogen == "ADV" ~ "Adenovirus",
+    outcome_pathogen == "FLU" ~ "Influenza",
+    outcome_pathogen == "HPIV" ~ "H. Parainfluenza",
+    outcome_pathogen == "HCOV" ~ "H. Coronavirus",
+    outcome_pathogen == "EV" ~ "Enterovirus",
+    outcome_pathogen == "RV" ~ "Rhinovirus",
+    outcome_pathogen == "HMPV" ~ "H. Metapneumovirus",
+    TRUE ~ outcome_pathogen
+    )) |>
+  mutate(outcome_pathogen = factor(outcome_pathogen),
+          # NEW STUFF
+    conf.high.trunc = pmin(conf.high, 5),
+    upper_exceeds = conf.high > 5) |>
+  filter(!str_detect(term, "7")) |>
+  filter(!str_detect(term, "14")) |>
+  mutate(term_label = fct_rev(factor(term_label)))
+
+pos <- position_dodgev(height = 1)
+
+p <- dat_plot |>
+    ggplot(aes(x = hr,
+               y = term_label,
+               col = outcome_pathogen,
+               shape = outcome_pathogen,
+               group = outcome_pathogen,
+               xmin = conf.low, xmax = conf.high.trunc )) +
+     geom_vline(xintercept = 1, linetype = "dashed", color="gray20") +
+    geom_point(position = pos, size=2, stroke=1.3) +
+    geom_errorbarh(width=0, position = pos, size=1) +
    theme_bw() +
    theme(
     strip.text = element_text(face = "bold"),
     strip.background = element_rect(fill = "white", color = NA)
    ) +
    labs(x = "Hazard Ratio (95% CI)",
-        y = "Primary pathogen\nwithin __ days",
-        title = "Adjusted hazard ratios for recent primary Adenovirus infection on a secondary infection",
-        subtitle = paste0("Total primary infections: n=", n_adenovirus)
-       # title = paste0("Exposure: "), 
-       # subtitle = paste0("Outcome: ", outcome_pathogen)
+        y = "Prior\nsymptomatic\ninfection\nwithin __ days",
+        title = "Adjusted hazard ratios for secondary symptomatic viral infection",
+        subtitle = "Comparing those with vs. without a recent symptomatic viral infection",
+        color = "Secondary\nsymptomatic\ninfection",
+        shape = "Secondary\nsymptomatic\ninfection"
         ) +
-   coord_cartesian(xlim=c(0,5)) +
+   coord_cartesian(xlim=c(0,5) ) +#, expand=c(0,0)) +
   theme(# plot.title = element_text(size = 10),
         plot.subtitle = element_text(size = 10),
         axis.title.y = element_text(angle=0, vjust=.5)
         ) +
-    facet_wrap( ~ outcome_pathogen_label, nrow=3) 
+ scale_shape_manual(values = c(
+  0, # square open
+  4, # cross
+  19, # circle
+  8, # asterisk
+  5, # diamond open
+  1, # circle open
+  15, #square
+  13, # circle cross
+  6 # triangle down
+)) +
+ scale_color_manual(values = c(
+  "#4E79B9",
+  "#F28E2B",
+  "#76B7B2",
+  "#E15759",
+  "#EDC948",
+  "#B07AA1",
+  "#FF9DA7",
+  "#59A14F",
+  "#9C755F"
+)) +
+  facet_grid(term_label~exposure_pathogen, switch = "y", scales="free_y") +
+  theme(strip.text.y = element_blank(),
+        axis.ticks.y = element_blank(),
+        axis.text.y = element_text(face="bold", size=10),
+        strip.text.x = element_text(size=10),
+        )
+
+# p +
+#   geom_segment(
+#   data = ~ dplyr::filter(.x, upper_exceeds),
+#   aes(
+#     x = 4.7,  # start slightly before boundary
+#     xend = 5,
+#     y = term_label,
+#     # yend = term_label,
+#     color = outcome_pathogen,
+#     group = outcome_pathogen
+#   ),
+#   arrow = arrow(length = unit(0.15, "cm")),
+#  # position = pos,
+#   linewidth = 1
+# )
+
+ggsave(here::here("abstract_plot.jpg"), width=8, height=6)
 ```
+
+## Followup time (for abstract)
+
+```{r}
+dat_dem_enrl |> 
+  select(ptid, enrolled_date, withdrawal_date) |>
+  mutate(last_date = pmin(withdrawal_date, as.Date("2024-03-31"), na.rm=T)) |> mutate(follow_up_days = difftime(last_date, enrolled_date, unit="days")) |>
+  summarize(follow_up_months = as.numeric(sum(follow_up_days))/365.25)
+```
+
+
 
