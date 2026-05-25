@@ -406,8 +406,8 @@ make_tv_data <- function(exposure_pathogen, outcome_pathogen) {
            ) 
   
   dat_tv <- 
-    dat_tmerge_pathogen |>
-    drop_na(enrollment)
+    dat_tmerge_pathogen # |>
+    # drop_na(enrollment)
   
  # Reparameterize the data so that the indicators for "primary_within_*d" are mutually exclusive 
 windows <- c(
@@ -436,17 +436,27 @@ dat_tv2 <- dat_tv |>
     )
   ) |>
   ungroup() |>
-  select(-first_event) 
+  select(-first_event) |>
+  # add on the exposure and outcomes for later assessment / easy filtering
+  mutate(exposure_pathogen = exposure_pathogen,
+         outcome_pathogen = outcome_pathogen)
   
-  return(dat_tv2)  
+### KAT Come back to fix this.
+ # return(dat_tv2)
+  return(dat_tmerge_pathogen_180d) # need to make fixes later 
 }
+```
+
+```{r}
+
 ```
 
 
 ```{r}
 get_cox_results <-  function(exposure_pathogen, outcome_pathogen) {
   
-  dat_tv <- make_tv_data(exposure_pathogen, outcome_pathogen)
+  dat_tv <- make_tv_data(exposure_pathogen, outcome_pathogen) |>
+    drop_na(enrollment)
   
   if(exposure_pathogen != outcome_pathogen){
   cox_fit <-
@@ -600,6 +610,16 @@ pathogen_grid |>
 all_results_cox_only <- future_map2_dfr(pathogen_grid$exposure_pathogen, pathogen_grid$outcome_pathogen,
          get_cox_results)
 ```
+
+### TV datasets to check
+
+```{r}
+all_tv_datasets <- future_map2(pathogen_grid$exposure_pathogen, pathogen_grid$outcome_pathogen,
+          make_tv_data)
+
+write_rds(all_tv_datasets, here::here("data/data-checks/all_tv_datasets.rds"))
+```
+
 
 ### Function to plot a single exposure
 

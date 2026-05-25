@@ -297,6 +297,239 @@ dat_swab_minimum_oa_sx <- dat_swab_minimum |> filter(oa_elig_sx == 1 |
 #                                         ))
 ```
 
+## Temp figure for swab positivity
+
+```{r}
+age_colors <- c(
+  "6 mo–1 yr" = "#8DD3C7",   # teal
+  "2–4 yr"    = "#FFFDB3",   # pale yellow
+  "5–11 yr"   = "#BEBADA",   # lavender
+  "12–17 yr"  = "#FB8072",   # soft coral
+  "18–49 yr"  = "#80B1D3"    # muted blue
+)
+
+age_colors <- c(
+  "6 mo–1 yr" = "#c6dbef",
+  "2–4 yr"    = "#9ecae1",
+  "5–11 yr"   = "#6baed6",
+  "12–17 yr"  = "#3182bd",
+  "18–49 yr"  = "#08519c"
+)
+
+
+age_colors <- c(
+  "6 mo–1 yr" = "#08519c",
+  "2–4 yr"    = "#3182bd",
+  "5–11 yr"   = "#6baed6",
+  "12–17 yr"  = "#9ecae1",
+  "18–49 yr"  = "#c6dbef"
+)
+
+virus_colors <- c(
+  "#D55E00",  # vermillion
+  "#F0E442",# yellow
+  "#0072B2",  # blue
+  "#56B4E9",  # sky blue
+  "#009E73",  # green
+  "#CC79A7",  # magenta
+  "#E69F00",  # orange
+  "#000000",  # black
+  "#7F3C8D"  # purple
+)
+
+# virus_colors <- c(
+#    "#D55E00",
+#   "#0072B2",
+#   "#009E73",
+#   "#CC79A7",
+#   "#E69F00",
+#   "#56B4E9",
+#   "#F0E442",
+#   "#000000",
+#   "#999999"
+# )
+
+virus_colors <- c(
+  "#E41A1C",  # red
+  "navy",  # blue
+  "#4DAF4A",  # green
+  "#8E00C9",  # purple
+  "#FF7F00",  # orange
+  "yellow",  # brown
+  "#F7B2E1",  # pink
+  "gray65",  # gray
+  "#17BECF"   # teal
+)
+
+# identify virus columns
+virus_cols <- names(dat_swab_minimum) %>%
+  str_subset("_pos$") 
+
+# derive age + epi week
+dat2 <- dat_swab_minimum %>%
+  drop_na(dob) |>
+  mutate(
+    swab_dt  = as.Date(swab_dt),
+    dob      = as.Date(dob),
+
+    # age at swab in years
+    age_yrs = time_length(interval(dob, swab_dt), "years"),
+
+    # age categories
+    age_cat = case_when(
+      age_yrs < 2  ~ "6 mo–1 yr",
+      age_yrs >= 2   & age_yrs < 5  ~ "2–4 yr",
+      age_yrs >= 5   & age_yrs < 12 ~ "5–11 yr",
+      age_yrs >= 12  & age_yrs < 18 ~ "12–17 yr",
+      age_yrs >= 18   ~ "18–49 yr",
+      TRUE ~ NA_character_
+    ),
+
+    age_cat = factor(
+      age_cat,
+      levels = c(
+        "6 mo–1 yr",
+        "2–4 yr",
+        "5–11 yr",
+        "12–17 yr",
+        "18–49 yr"
+      )
+    ),
+
+    epi_week = floor_date(swab_dt, "week", week_start = 7)
+  )
+
+# weekly participant counts by age category
+weekly_swabs <- dat2 %>%
+  group_by(epi_week, age_cat) %>%
+  summarize(
+    n_ptids = n_distinct(ptid),
+    .groups = "drop"
+  )
+
+# total counts for scaling
+weekly_totals <- weekly_swabs %>%
+  group_by(epi_week) %>%
+  summarize(
+    total_ptids = sum(n_ptids),
+    .groups = "drop"
+  )
+
+# weekly virus positivity
+weekly_pos <- dat2 %>%
+  pivot_longer(
+    cols = all_of(virus_cols),
+    names_to = "virus",
+    values_to = "positive"
+  ) %>%
+   mutate(virus_collapsed = case_when(
+    str_detect(virus, "hpiv") ~ "HPIV",
+    str_detect(virus, "adv") ~ "ADV",
+    str_detect(virus, "ev") ~ "EV",
+    str_detect(virus, "flu") ~ "FLU",
+    str_detect(virus, "hcov") ~ "HCOV",
+    str_detect(virus, "hmpv") ~ "HMPV",
+    str_detect(virus, "rhino") ~ "RV",
+    str_detect(virus, "rsv") ~ "RSV",
+    str_detect(virus, "sars") ~ "SC2"
+  )) |>
+  group_by(epi_week, virus_collapsed) %>%
+  summarize(
+    pct_pos = mean(positive, na.rm = TRUE) * 100,
+    .groups = "drop"
+  )
+```
+
+
+```{r fig.height=6.5, fig.width=7}
+# scale 25% positivity to top of left axis
+max_pct <- 8
+
+scale_factor <- max(weekly_totals$total_ptids, na.rm = TRUE) / max_pct
+
+# plot
+p <-
+  ggplot() +
+
+  # stacked bars by age category
+  geom_col(
+    data = weekly_swabs,
+    aes(
+      x = epi_week,
+      y = n_ptids,
+      fill = age_cat
+    ),
+    alpha = 0.7
+  ) +
+
+  # virus positivity lines
+  geom_line(
+    data = weekly_pos,
+    aes(
+      x = epi_week,
+      y = pct_pos * scale_factor,
+      color = virus_collapsed
+    ),
+    linewidth = 1.1,
+    alpha = 0.6
+  ) +
+  
+   scale_fill_manual(values = age_colors) +
+  scale_color_manual(values = virus_colors) +
+
+ scale_y_continuous(
+  name = "Number of\nparticipants\nswabbed",
+
+  limits = c(0, max(weekly_totals$total_ptids, na.rm = TRUE)
+             ),
+
+  sec.axis = sec_axis(
+    ~ . / scale_factor,
+    name = "Percent\npositivity (%)",
+    breaks = seq(0, max_pct, by = 2)
+  )
+) +
+
+  labs(
+    title = "Number of swabs by age, and percent positivity of each virus, over study time",
+    x = "Epidemiologic week",
+    fill = "Age category",
+    color = "Virus"
+  ) +
+
+  theme_bw() +
+theme(
+  legend.position = "bottom",
+  legend.box = "vertical"
+) +
+guides(
+  fill  = guide_legend(
+    title = "Age category",
+    ncol = 5
+  ),
+  color = guide_legend(
+    title = "Virus",
+    ncol = 3
+  ) 
+) +
+  # Turn y axes
+  theme(
+  axis.title.y = element_text(
+    angle = 0,
+    vjust = 0.5
+  ),
+  axis.title.y.right = element_text(
+    angle = 0,
+    vjust = 0.5
+  )
+)
+
+p
+
+ggsave(here::here("output/positivity.png"), width=8, height=7)
+```
+
+
 ## Extract illness episodes
 
 Definition: A new illness episode is defined as a positive swab that is at least 14 days after the last positive swab (if applicable). This applies to each pathogen.
@@ -572,6 +805,9 @@ all_illness_episodes_mapped <- future_map2_dfr(ptid_illness_grid$ptid_i, ptid_il
          ~get_illness_episode(.x, .y))
 tictoc::toc() # takes 132 seconds without parallelization, 25 seconds with
 
+# save illness episodes (for now, just for claire's hcov cross-protection analysis)
+saveRDS(all_illness_episodes_mapped, here::here("data/derived/flat_files/all_illness_episodes_mapped_21days.rds"))
+
 # Add in relevant columns after mapping
 all_illness_episodes <-
   all_illness_episodes_mapped |>
@@ -771,7 +1007,7 @@ all_illness_episodes |>
   tab_header("Counts of participants with X number of illness episodes for any illness")
 ```
 
-### Investigate participates with very high number of illness episodes
+### Investigate participants with very high number of illness episodes
 
 Note that these are all young children -- and the age is calculated from June 10, 2022 -- not their enrollment date. Negative ages possible.
 
@@ -1247,8 +1483,17 @@ all_secondary_infections |>
 # For abstract: children under 5
 
 ```{r}
+dat_dem_enrl |>
+  filter(age_at_study_start <= 5) |>
+  nrow()
+
 primary_one_row_secondary_each_col |>
-  filter()
+  filter(primary_pathogen_age_at_study_start <= 5)
+
+
+primary_one_row_secondary_each_col |>
+  sample_n(10) |>
+  pull(ptid)
 ```
 
 

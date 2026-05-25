@@ -150,7 +150,6 @@ p_density  +
   theme(legend.position = "none")
 ```
 
-
 ## Timeline function for one ptid
 
 ```{r}
@@ -198,6 +197,8 @@ ptid_list <- dat_swab_minimum |> arrange(age_at_study_start) |> distinct(ptid) |
 
 timeline_plots <-
   map(ptid_list, plot_illness_timeline)
+
+plot_illness_timeline(20088863)
 ```
 
 ```{r fig.height=3, fig.width=4, eval=F}
@@ -246,7 +247,6 @@ chunks <- lapply(seq_along(timeline_plots), function(i) {
 cat(unlist(chunks), sep = "\n")
 ```
 
-
 ```{r fig.height=8, eval=F}
 first10 <- dat_swab_long |> 
   filter(age_at_study_start < 0.5, any_positive >= 1) |>
@@ -293,11 +293,6 @@ dat_swab_long |>
 
 ```
 
+# could do a plot that
 
-
-# could do a plot that 
-
-x-axis is time from first infection, e.g. flu
-y-axis is the time to secondary illnesses
-each point is an observed 2ndary infection
-
+x-axis is time from first infection, e.g. flu y-axis is the time to secondary illnesses each point is an observed 2ndary infection

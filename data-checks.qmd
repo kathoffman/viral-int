@@ -1,0 +1,117 @@
+---
+title: "Data checks"
+format: html
+editor: visual
+---
+
+## Read in datasets to check
+
+```{r}
+set.seed(7)
+
+library(tidyverse)
+```
+
+
+Swabs (rawest), illness episodes (intermediate), Cox dataset (final)
+
+```{r}
+dat_swab_dm_clean <- read_rds(here::here("data/derived/flat_files/dat_swab.rds"))
+
+primary_one_row_secondary_each_col <- read_rds( here::here("data/derived/primary_one_row_secondary_each_col.rds"))
+
+all_tv_datasets <- read_rds(here::here("data/data-checks/all_tv_datasets.rds"))
+```
+
+## 
+
+```{r}
+primary_one_row_secondary_each_col |>
+  sample_n(10) |>
+  pull(ptid)
+
+dat_swab_dm_clean |>
+  filter(ptid==10024560) 
+
+primary_one_row_secondary_each_col |>
+  filter(ptid==10024560)
+
+all_tv_datasets |>
+  filter(ptid==10024560) |>
+  select(primary_pathogen_type, secondary_infection_illness_type, everything()) |>
+  filter(primary_pathogen_type == "RV") |> view()
+
+# row 2 and 56 have outcomes of RV with exposure of HCOV and HPIV
+tmp1 <- all_tv_datasets[[2]]
+
+exposure_pathogen <- "HPIV"
+
+dat_for_tv_exposure_pathogen_7d <- make_intermediate_tv_data(exposure_pathogen, days_to_positive = 7)
+  dat_for_tv_exposure_pathogen_14d <- make_intermediate_tv_data(exposure_pathogen, days_to_positive = 14)
+  dat_for_tv_exposure_pathogen_30d <- make_intermediate_tv_data(exposure_pathogen, days_to_positive = 30)
+  dat_for_tv_exposure_pathogen_60d <- make_intermediate_tv_data(exposure_pathogen, days_to_positive = 60)
+  dat_for_tv_exposure_pathogen_90d <- make_intermediate_tv_data(exposure_pathogen, days_to_positive = 90)
+  dat_for_tv_exposure_pathogen_180d <- make_intermediate_tv_data(exposure_pathogen, days_to_positive = 180)
+
+dat_tmerge_pathogen_7d <-
+    tmerge(tmp1, dat_for_tv_exposure_pathogen_7d,
+         id = ptid,
+         primary_within_7d_hpiv = tdc(time, tmp_disease_status)) 
+  
+  dat_tmerge_pathogen_14d <-
+    tmerge(dat_tmerge_pathogen_7d, dat_for_tv_exposure_pathogen_14d,
+         id = ptid,
+         primary_within_14d = tdc(time, tmp_disease_status)) 
+  
+  dat_tmerge_pathogen_30d <-
+    tmerge(dat_tmerge_pathogen_14d, dat_for_tv_exposure_pathogen_30d,
+         id = ptid,
+         primary_within_30d = tdc(time, tmp_disease_status)) 
+  
+  dat_tmerge_pathogen_60d <-
+    tmerge(dat_tmerge_pathogen_30d, dat_for_tv_exposure_pathogen_60d,
+         id = ptid,
+         primary_within_60d = tdc(time, tmp_disease_status)) 
+  
+  dat_tmerge_pathogen_90d <-
+    tmerge(dat_tmerge_pathogen_60d, dat_for_tv_exposure_pathogen_90d,
+         id = ptid,
+         primary_within_90d = tdc(time, tmp_disease_status)) 
+  
+  dat_tmerge_pathogen_180d <-
+    tmerge(dat_tmerge_pathogen_90d, dat_for_tv_exposure_pathogen_180d,
+         id = ptid,
+         primary_within_180d = tdc(time, tmp_disease_status)) 
+  
+
+tmerge(tmp1,
+       tmp2,
+       id = ptid)
+```
+
+```{r}
+sc2_split <- 
+  all_tv_datasets |>
+  filter(outcome_pathogen == "SC2",
+         exposure_pathogen != "SC2") |>
+  group_by(exposure_pathogen) |>
+  group_split()
+
+tmp1 <- all_tv_datasets[[1]] 
+tmp2 <- sc2_split[[2]] |>
+  select(ptid,# age, 
+         time = tstart, # status, enrollment,
+         primary_within_7d #,
+       #  primary_within_14d_EV = primary_within_14d
+         )
+
+library(survival)
+tmerge(data1 = tmp1,
+       data2 = tmp3,
+       id = ptid,
+       primary_within_7d_EV = tdc(time, tmp_disease_status))
+
+tmp3 <- make_intermediate_tv_data("EV", 7)
+```
+
+
