@@ -247,6 +247,146 @@ chunks <- lapply(seq_along(timeline_plots), function(i) {
 cat(unlist(chunks), sep = "\n")
 ```
 
+```{r}
+library(patchwork)
+
+# Panel-optimized variant — does NOT modify plot_illness_timeline()
+plot_illness_timeline_panel <- function(ptid_i, show_x_axis = FALSE) {
+  plot_age <- dat_swab_long |>
+    filter(ptid == ptid_i) |>
+    distinct(age_at_enrollment) |>
+    pull()
+
+  plot_data <- dat_swab_long |>
+    filter(ptid == ptid_i, any_positive >= 1)
+
+  if (nrow(plot_data) == 0) return(NULL)
+
+  p <- plot_data |>
+    ggplot() +
+    geom_segment(
+      aes(x = first_swab_dt, xend = last_swab_dt,
+          y = illness_label, yend = illness_label),
+      linetype = "dashed", color = "gray60"
+    ) +
+    geom_point(
+  aes(x = swab_dt, y = illness_label,
+      shape = illness_cat, alpha = factor(positive), size = factor(positive)),
+  color = "black"
+) +
+scale_shape_manual(
+  values = c(15, 16, 17, 18, 4, 8, 1, 2, 0, 5),
+  name = "Illness category"
+) +
+scale_alpha_manual(values = c(0.15, 1), guide = "none") +
+scale_size_manual(values = c(0.5, 2.5), guide = "none") +
+# delete scale_color_manual(...)
+    scale_x_date(
+      date_labels = "%b %Y",
+      limits = as.Date(c("2022-06-01", "2024-04-01"))
+    ) +
+    scale_alpha_manual(values = c(0.15, 1), guide = "none") +
+    scale_size_manual(values = c(0.5, 2), guide = "none") +
+    labs(
+      x = NULL, y = NULL,
+      tag = paste0("Age ", round(plot_age, 1))
+    ) +
+    theme_bw(base_size = 9) +
+    theme(
+      plot.tag          = element_text(size = 8, face = "plain", hjust = 0),
+      plot.tag.position = "left",
+      axis.text.y       = element_text(size = 7),
+      axis.text.x       = if (show_x_axis)
+                            element_text(size = 7, angle = 30, hjust = 1)
+                          else
+                            element_blank(),
+      axis.ticks.x      = if (show_x_axis) element_line() else element_blank(),
+      panel.grid.minor  = element_blank()
+    )
+
+  return(p)
+}
+
+# --- Assemble ---
+# Supply your chosen ptids; last one gets the x-axis
+selected_ptids <- dat_dem_enrl |> sample_n(10) |> pull(ptid)  # replace
+
+n <- length(selected_ptids)
+panel_plots <- imap(
+  selected_ptids,
+  ~ plot_illness_timeline_panel(.x, show_x_axis = (.y == n))
+) |>
+  compact()  # drop NULLs (no positives)
+
+fig <- wrap_plots(panel_plots, ncol = 1) +
+  plot_layout(guides = "collect") &
+  theme(# legend.position = "bottom",
+        legend.title     = element_text(size = 8),
+        legend.text      = element_text(size = 7),
+        legend.key.size  = unit(0.4, "cm"))
+
+fig
+```
+
+```{r}
+# Build labeller: ptid -> "Age X.X"
+age_labels <- dat_swab_long |>
+  filter(ptid %in% selected_ptids) |>
+  distinct(ptid, age_at_enrollment) |>
+  mutate(label = paste0(ptid, "  (Age ", round(age_at_enrollment, 1), ")")) |>
+  select(ptid, label) |>
+  deframe()  # named vector ptid -> label
+
+plot_data <- dat_swab_long |>
+  filter(ptid %in% selected_ptids, any_positive >= 1)
+
+n_cats <- n_distinct(plot_data$illness_cat)
+
+fig <- plot_data |>
+  ggplot(aes(x = swab_dt, y = illness_label,
+        color = illness_cat, shape = illness_cat,
+        alpha = factor(positive), size = factor(positive))) +
+  geom_segment(
+    aes(x = first_swab_dt, xend = last_swab_dt,
+        y = illness_label, yend = illness_label),
+    linetype = "dashed", color = "gray60", linewidth=.5
+  ) +
+  geom_point(  ) +
+  facet_wrap(~ ptid, ncol = 1, scales = "free_y",
+             labeller = labeller(ptid = age_labels)) +
+  scale_x_date(date_labels = "%b %Y",
+               limits = as.Date(c("2022-06-01", "2024-04-01"))) +
+  scale_color_manual(
+    values = palette.colors(n_cats, palette = "Okabe-Ito"),
+    name = "Illness category"
+  ) +
+  scale_shape_manual(
+    values = c(15, 16, 17, 18, 4, 8, 1, 2, 0, 5)[seq_len(n_cats)],
+    name = "Illness category"
+  ) +
+  scale_alpha_manual(values = c(0.15, 1), guide = "none") +
+  scale_size_manual(values = c(0.5, 2.5), guide = "none") +
+  labs(x = NULL, y = NULL) +
+  theme_bw(base_size = 9) +
+  theme(
+    strip.text       = element_text(size = 8, hjust = 0),
+    strip.background = element_blank(),
+    axis.text.y      = element_text(size = 7),
+    axis.text.x      = element_text(size = 7, angle = 30, hjust = 1),
+    panel.grid.minor = element_blank(),
+    legend.position  = "bottom",
+    legend.title     = element_text(size = 8),
+    legend.text      = element_text(size = 7),
+    legend.key.size  = unit(0.4, "cm")
+  )
+
+ggsave("illness_timelines_representative.pdf", fig,
+       width = 7, height = 1.5 * n_distinct(plot_data$ptid) + 1.5,
+       device = cairo_pdf)
+```
+
+
+
 ```{r fig.height=8, eval=F}
 first10 <- dat_swab_long |> 
   filter(age_at_study_start < 0.5, any_positive >= 1) |>

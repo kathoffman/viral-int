@@ -316,12 +316,27 @@ make_tv_data <- function(outcome_pathogen,
     mutate(enrolled = 1) |>
     mutate(time_start_enroll = as.numeric(enrolled_date - study_start_date))
   
+  # check the enrollment date (so that we can correctly left truncate individuals pre-enrollment)
+  dat_for_tv_enrollment_180_days <- 
+    dat_dem_enrl |>
+    select(ptid, enrolled_date) |>
+    mutate(enrolled_date_180_days = enrolled_date + days(180),
+           enrolled_180_days = 1) |>
+    mutate(time_start_enroll_180_days = as.numeric(enrolled_date_180_days - study_start_date))
+  
   # create a time-varying enrollment variable that is NA before they're enrolled and 1 once they are enrolled.
-  dat_tmerge_enrollment <-
+  dat_tmerge_enrollment_tmp <-
     tmerge(dat_tmerge_base,
            dat_for_tv_enrollment,
            id = ptid,
-           enrollment = tdc(time_start_enroll, enrolled))
+           enrollment = tdc(time_start_enroll, enrolled)
+           )
+  
+  dat_tmerge_enrollment <-
+    tmerge(dat_tmerge_enrollment_tmp,
+           dat_for_tv_enrollment_180_days,
+           id = ptid,
+           enrollment_180_days = tdc(time_start_enroll_180_days, enrolled_180_days))
   
   # initiate the first tmerge data frame to be looped over
   dat_current <- dat_tmerge_enrollment
@@ -446,6 +461,7 @@ run_tv_model_first_infection <- function(outcome_pathogen){
     outcome_pathogen  = outcome_pathogen,
     exposure_pathogens = other_pathogens) |>
     filter(enrollment == 1) |>
+   # filter(enrollment_180_days == 1) |>
     mutate(across(starts_with("primary_within_"), \(x) replace_na(x, 0)))
   
   
@@ -1814,17 +1830,12 @@ coef_df_6mo_1yr <- map2_dfr(
 
 ```{r}
 coef_df_first_infection <- map2_dfr(
- results_tv_cox_first_infection,
+  results_tv_cox_first_infection,
   names(results_tv_cox_first_infection),
   \(fit, outcome_name){
-    beta <- coef(fit)
-    tibble(
-      term  = names(beta),
-      estimate = as.numeric(beta)
-    ) |>
+    tidy(fit, exponentiate = TRUE, conf.int = TRUE) |>
       filter(term != "(Intercept)") |>
       mutate(
-        hazard_ratio = exp(estimate),
         outcome = outcome_name,
         exposure_type = case_when(
           str_detect(term, "^primary_within_") ~
@@ -1833,7 +1844,8 @@ coef_df_first_infection <- map2_dfr(
         )
       )
   }
-)
+) |>
+  mutate(hazard_ratio = estimate)
 ```
 
 
@@ -2326,5 +2338,261 @@ for(i in seq_along(tbl_list)) {
 
   cat("\n\n")
 }
+```
+
+
+
+```{r}
+pos <- position_dodge(width = .8)
+
+dat_forest <- 
+  coef_df_first_infection |>
+  filter(exposure_type %in% c("sc2","rsv","flu")) |>
+  mutate(exposure_pathogen = case_when( 
+     exposure_type == "sc2" ~ "SARS-CoV-2",
+         exposure_type == "flu" ~ "Influenza",
+     exposure_type == "rsv" ~ "RSV",
+TRUE ~ exposure_type
+  )) |>
+  mutate(outcome_pathogen = case_when(
+    outcome == "SC2" ~ "SARS-CoV-2",
+    outcome == "ADV" ~ "Adenovirus",
+    outcome == "FLU" ~ "Influenza",
+    outcome == "HPIV" ~ "H. Parainfluenza",
+    outcome == "HCOV" ~ "H. Coronavirus",
+    outcome == "EV" ~ "Enterovirus",
+    outcome == "RV" ~ "Rhinovirus",
+    outcome == "HMPV" ~ "H. Metapneumovirus",
+    TRUE ~ outcome
+    )) |>
+  mutate(outcome_pathogen = factor(outcome_pathogen),
+          # NEW STUFF
+    conf.high.trunc = pmin(conf.high, 5),
+    upper_exceeds = conf.high > 5) |>
+  filter(!str_detect(term, "7")) |>
+  filter(!str_detect(term, "14")) |>
+  mutate(term = str_remove_all(str_remove_all(str_remove_all(term, "_sc2"),"_flu"),"_rsv" )) |>
+  mutate(term_label = fct_relabel(
+      term,
+      ~ c(
+        "primary_within_7d"  = "1-7",
+        "primary_within_14d" = "8-14",
+        "primary_within_30d" = "15-30",
+        "primary_within_60d" = "31-60",
+        "primary_within_90d" = "61-90",
+        "primary_within_180d" = "91-180"
+      )[.x]
+    ))|>
+  mutate(term_label = fct_relevel(term_label, "15-30",
+                                  "31-60", "61-90","91-180")) 
+  #mutate(term_label = fct_rev(factor(term_label))) |>
+
+pos <- position_dodgev(height = 1)
+```
+
+### Colored forest plot
+
+```{r fig.height=6, fig.width=6}
+p <- dat_forest |>
+    ggplot(aes(x = hazard_ratio,
+               y = term_label,
+               col = outcome_pathogen,
+               shape = outcome_pathogen,
+               group = outcome_pathogen,
+               xmin = conf.low, xmax = conf.high.trunc )) +
+     geom_vline(xintercept = 1, linetype = "dashed", color="gray20") +
+    geom_point(position = pos, size=2, stroke=1.3) +
+    geom_errorbarh(width=0, position = pos, size=1) +
+   theme_bw() +
+   theme(
+    strip.text = element_text(face = "bold"),
+    strip.background = element_rect(fill = "white", color = NA)
+   ) +
+   labs(x = "Hazard Ratio (95% CI)",
+        y = "Prior\nsymptomatic\ninfection of\n Influenza/RSV/SARS-CoV-2\nwithin __ days",
+        title = "Adjusted hazard ratios for secondary symptomatic viral infection",
+        subtitle = "Comparing those with vs. without a recent symptomatic viral infection",
+        color = "Secondary\nsymptomatic\ninfection",
+        shape = "Secondary\nsymptomatic\ninfection"
+        ) +
+   coord_cartesian(xlim=c(0,5) ) +#, expand=c(0,0)) +
+  theme(# plot.title = element_text(size = 10),
+        plot.subtitle = element_text(size = 10),
+        axis.title.y = element_text(angle=0, vjust=.5)
+        ) +
+ scale_shape_manual(values = c(
+  0, # square open
+  4, # cross
+  19, # circle
+  8, # asterisk
+  5, # diamond open
+  1, # circle open
+  15, #square
+  13, # circle cross
+  6 # triangle down
+)) +
+ scale_color_manual(values = c(
+  "#4E79B9",
+  "#F28E2B",
+  "#76B7B2",
+  "#E15759",
+  "#EDC948",
+  "#B07AA1",
+  "#FF9DA7",
+  "#59A14F",
+  "#9C755F"
+)) +
+  facet_grid(term_label~exposure_pathogen, switch = "y", scales="free_y") +
+  theme(strip.text.y = element_blank(),
+        axis.ticks.y = element_blank(),
+        axis.text.y = element_text(face="bold", size=10),
+        strip.text.x = element_text(size=10),
+        )
+
+p
+```
+
+
+```{r fig.height=6, fig.width=6}
+p <- dat_forest |>
+  ggplot(
+    aes(
+      x = hazard_ratio,
+      y = term_label,
+      color = outcome_pathogen,
+      shape = outcome_pathogen,
+      group = outcome_pathogen,
+      xmin = conf.low,
+      xmax = conf.high.trunc
+    )
+  ) +
+
+  # reference line
+  geom_vline(
+    xintercept = 1,
+    linetype = "dashed",
+    linewidth = 0.5,
+    color = "gray40"
+  ) +
+
+  # estimates + CI
+  geom_errorbarh(
+    height = 0,
+    linewidth = 1,
+    position = pos
+  ) +
+
+  geom_point(
+    position = pos,
+    size = 2.8,
+    stroke = 1
+  ) +
+
+  # facets
+  facet_grid(
+    term_label ~ exposure_pathogen,
+    switch = "y",
+    scales = "free_y"
+  ) +
+
+  # scales
+  scale_x_continuous(
+    limits = c(0, 5),
+    breaks = seq(0, 5, 1),
+    expand = expansion(mult = c(0.01, 0.03))
+  ) +
+
+  scale_shape_manual(values = c(
+    16, 17, 15,
+    1, 2, 0,
+    18, 8, 4
+  )) +
+
+  scale_color_manual(values = c(
+    "#4E79B9",
+    "#E15759",
+    "#59A14F",
+    "#F28E2B",
+    "#B07AA1",
+    "#76B7B2",
+    "#EDC948",
+    "#9C755F",
+    "#FF9DA7"
+  )) +
+
+  # labels
+  labs(
+    x = "Adjusted hazard ratio (95% CI)",
+    y = NULL,
+    title = "Adjusted hazard ratios for secondary symptomatic viral infection",
+    subtitle = "Association between recent symptomatic viral infection and risk of subsequent symptomatic infection",
+    color = "Secondary symptomatic infection",
+    shape = "Secondary symptomatic infection"
+  ) +
+
+  # clean theme
+  theme_bw(base_size = 11) +
+
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+
+    strip.background = element_blank(),
+    strip.text.x = element_text(
+      face = "bold",
+      size = 11
+    ),
+
+    strip.text.y = element_blank(),
+
+    axis.text.y = element_text(
+      face = "bold",
+      size = 10
+    ),
+
+    axis.title.x = element_text(
+      face = "bold",
+      margin = margin(t = 10)
+    ),
+
+    axis.ticks.y = element_blank(),
+
+    legend.position = "bottom",
+    legend.title = element_text(face = "bold"),
+    legend.box = "vertical",
+
+    plot.title = element_text(
+      face = "bold",
+      size = 14,
+      hjust = 0
+    ),
+
+    plot.subtitle = element_text(
+      size = 11,
+      margin = margin(b = 12)
+    ),
+
+    panel.spacing.x = unit(1.2, "lines"),
+    panel.spacing.y = unit(0.5, "lines")
+  )#  +
+ # coord_cartesian(xlim= c(0,5), expand=c(0,0))
+
+p
+
+ggsave("testing.pdf",width=7.5, height=6)
+ggsave("testing.png",width=7.5, height=6)
+
+#     x = 4.7,  # start slightly before boundary
+#     xend = 5,
+#     y = term_label,
+#     # yend = term_label,
+#     color = outcome_pathogen,
+#     group = outcome_pathogen
+#   ),
+#   arrow = arrow(length = unit(0.15, "cm")),
+#  # position = pos,
+#   linewidth = 1
+# )
+
 ```
 
