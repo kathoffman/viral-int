@@ -13,7 +13,7 @@ editor: visual
 One idea is I could have a timeline of all the positive swabs with alpha=low and then stacked on top of each other you could get an idea of the distribution, maybe... maybe stratified by age category and with a corresponding bar chart of swabs / week below. (two bar charts? total swabs, and total OA swabs?)
 
 ```{r}
-knitr::opts_chunk$set(echo = F, warning=F, message=F)
+knitr::opts_chunk$set(echo = T, warning=F, message=F)
 ```
 
 ```{r}
@@ -47,6 +47,13 @@ conflict_prefer_all("tidylog")
 ```{r}
 dat_swab_minimum <- read_rds(here::here("data/derived/flat_files/dat_swab_minimum.rds"))
 ```
+
+```{r}
+primary_one_row_secondary_each_col <- read_rds(here::here("data/derived/primary_one_row_secondary_each_col.rds"))
+
+primary_one_row_secondary_each_col |> count(ptid) |> filter(n>15) |> pull(ptid)
+```
+
 
 ## Data cleaning for plotting
 
@@ -193,7 +200,11 @@ return(plot)
  }
 }
 
-ptid_list <- dat_swab_minimum |> arrange(age_at_study_start) |> distinct(ptid) |> pull(ptid)
+# ptid_list <- dat_swab_minimum |> arrange(age_at_study_start) |> distinct(ptid) |> pull(ptid)
+selected_ptids <- primary_one_row_secondary_each_col |> count(ptid) |> filter(n>15) |> pull(ptid)  # replace
+
+ptid_list <-  selected_ptids # Supply your chosen ptids; last one gets the x-axis
+
 
 timeline_plots <-
   map(ptid_list, plot_illness_timeline)
@@ -250,6 +261,14 @@ cat(unlist(chunks), sep = "\n")
 ```{r}
 library(patchwork)
 
+illness_cat_levels <- dat_swab_long |>
+  distinct(illness_cat) |>
+  arrange(illness_cat) |>
+  pull(illness_cat)
+
+shape_vals <- c(15, 16, 17, 18, 4, 8, 1, 2, 0, 5)
+names(shape_vals) <- illness_cat_levels
+
 # Panel-optimized variant — does NOT modify plot_illness_timeline()
 plot_illness_timeline_panel <- function(ptid_i, show_x_axis = FALSE) {
   plot_age <- dat_swab_long |>
@@ -269,17 +288,24 @@ plot_illness_timeline_panel <- function(ptid_i, show_x_axis = FALSE) {
           y = illness_label, yend = illness_label),
       linetype = "dashed", color = "gray60"
     ) +
-    geom_point(
-  aes(x = swab_dt, y = illness_label,
-      shape = illness_cat, alpha = factor(positive), size = factor(positive)),
+  geom_point(
+  aes(
+    x = swab_dt,
+    y = illness_label,
+    shape = illness_cat,
+    alpha = factor(positive),
+    size = factor(positive)
+  ),
   color = "black"
 ) +
 scale_shape_manual(
-  values = c(15, 16, 17, 18, 4, 8, 1, 2, 0, 5),
+  values = shape_vals,
+  limits = illness_cat_levels,
+  drop = FALSE,
   name = "Illness category"
 ) +
-scale_alpha_manual(values = c(0.15, 1), guide = "none") +
-scale_size_manual(values = c(0.5, 2.5), guide = "none") +
+scale_alpha_manual(values = c("0" = 0.15, "1" = 1), guide = "none") +
+scale_size_manual(values = c("0" = 0.5, "1" = 2.5), guide = "none") +
 # delete scale_color_manual(...)
     scale_x_date(
       date_labels = "%b %Y",
@@ -308,9 +334,8 @@ scale_size_manual(values = c(0.5, 2.5), guide = "none") +
 }
 
 # --- Assemble ---
-# Supply your chosen ptids; last one gets the x-axis
-selected_ptids <- dat_dem_enrl |> sample_n(10) |> pull(ptid)  # replace
 
+selected_ptids <- selected_ptids[c(1,3, 8, 12, 15, 18)]
 n <- length(selected_ptids)
 panel_plots <- imap(
   selected_ptids,
@@ -320,11 +345,14 @@ panel_plots <- imap(
 
 fig <- wrap_plots(panel_plots, ncol = 1) +
   plot_layout(guides = "collect") &
-  theme(# legend.position = "bottom",
+  theme(legend.position = "none",
         legend.title     = element_text(size = 8),
         legend.text      = element_text(size = 7),
         legend.key.size  = unit(0.4, "cm"))
+```
 
+
+```{r fig.height=8}
 fig
 ```
 

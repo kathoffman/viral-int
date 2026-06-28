@@ -12,15 +12,13 @@ editor: visual
 
 ## Method
 
-$$ h(t \mid X_1, \dots, X_p, A(t), Z_{1, 1}(t), \dots, Z_{j, k}(t)) $$
-$$= h_0(t)\exp\left(\beta_1 X_1 + \cdots + \beta_p X_p + A(t) + Z_{1,1}(t) \cdots + Z_{J,K}(t) \right)$$
+$$ h(t \mid X_1, \dots, X_p, A(t), Z_{1, 1}(t), \dots, Z_{j, k}(t)) $$ $$= h_0(t)\exp\left(\beta_1 X_1 + \cdots + \beta_p X_p + A(t) + Z_{1,1}(t) \cdots + Z_{J,K}(t) \right)$$
 
 - $h_0(t)$ is the baseline hazard at time $t$
 - $h(t \mid \cdot)$ is the hazard for an outcome of interest at time $t$
 - $X_1 \dots X_p$ are fixed covariates (defined at study start, June 6, 2022)
 - $A(t)$ is the participation age at time $t$ (we've categorized this, but for simplification call it $A$)
 - $Z_{j, k}(t)$ is the indicator of a viral infection of type $j$ (e.g. $j=1=$Flu) within $k$ category of days (1-7, 8-14, 15-30, 31-60, 61-90, 91-180)
-
 
 ## Settings and libraries
 
@@ -103,15 +101,16 @@ var_attend <- dat_attend |>
   ))
 
 var_hh_children <- dat_hh |>
-  mutate(hh_children_cat = case_when(as.numeric(house_children) >= 5 ~ "5 or more",
+  mutate(hh_children_cat = case_when(as.numeric(house_children) >= 4 ~ "4 or more",
                                         is.na(house_children) ~ "Missing",
+                                     house_children=="NaN" ~ "Missing",
                                         TRUE ~ as.character(house_children))) |>
   select(household_id, hh_children_cat)
 ```
 
 #### Data clean enrolment times
 
-First, create the enrollment times. We will filter out rows before enrollment. 
+First, create the enrollment times. We will filter out rows before enrollment.
 
 ```{r}
 study_start_date <- min(dat_dem_enrl$enrolled_date)
@@ -137,16 +136,17 @@ base_ids <- dat_dem_enrl |>
   select(ptid, household_id, age, age_cat, sex, hh_income, house_members, censoring_time, enrollment_interval, attends_dsj, hh_children_cat) |>
   mutate(age_cat = fct_relevel(age_cat,"18-49 yr", # make adults the reference category
                                "6 mo-1 yr","2-4 yr", "5-11 yr", "12-17 yr")) |>
-  mutate(hh_income_cat = case_when(hh_income %in% 0:3 ~ "< 100K",
+  mutate(hh_income_cat = case_when(hh_income == "NaN" ~ "Missing",
+                                   hh_income %in% 0:3 ~ "< 100K",
                                    hh_income %in% 4:5 ~ "100-200K",
-                                   T ~ "> 200K" ),
+                                   T ~ "> 200K"),
          sex_cat = case_when(sex == 1 ~ "Female", sex==0 ~ "Male", TRUE ~ "Missing"),
          hh_income_cat = fct_relevel(hh_income_cat, "< 100K", "100-200K"),
-         hh_members_cat = case_when(is.na(house_members) ~ "Missing",
+         hh_members_cat = case_when(house_members== "NaN" ~ "Missing",
                                     house_members == 1 ~ "1",
                                 house_members %in% 2:3 ~ "2-3",
                                 house_members %in% 4:5 ~ "4-5",
-                                TRUE ~ "> 6"),
+                                TRUE ~ "6 or more"),
          attends_dsj = case_when(is.na(attends_dsj) ~ "Missing", # have to make missing here because some people just aren't in the attendance df 
                                TRUE ~ attends_dsj),
          fct_relevel(attends_dsj, "No"),
@@ -157,6 +157,7 @@ write_rds(base_ids, here::here("data/derived/flat_files/base_ids.rds"))
 ```
 
 #### Outcome/exposure Labels
+
 ```{r}
 outcome_labs <- data.frame(
   outcome_pathogen = c("oa_adv_pos",
@@ -195,7 +196,6 @@ outcome_labs <- data.frame(
 
 
 ```
-
 
 ## Build a function to make the time-varying dataset for any exposure + outcome pathogen pair.
 
@@ -448,7 +448,7 @@ make_tv_data_reinfection <- function(outcome_pathogen, exposure_pathogens) {
 }
 ```
 
-## Function to run time-varying Cox model and export cox fit 
+## Function to run time-varying Cox model and export cox fit
 
 ### For first infection
 
@@ -461,7 +461,7 @@ run_tv_model_first_infection <- function(outcome_pathogen){
     outcome_pathogen  = outcome_pathogen,
     exposure_pathogens = other_pathogens) |>
     filter(enrollment == 1) |>
-   # filter(enrollment_180_days == 1) |>
+    filter(enrollment_180_days == 1) |>
     mutate(across(starts_with("primary_within_"), \(x) replace_na(x, 0)))
   
   
@@ -578,7 +578,6 @@ results_tv_cox_reinfection <- map(as.list(all_pathogens), ~run_tv_model_reinfect
 names(results_tv_cox_reinfection) <- all_pathogens
 ```
 
-
 ## Functions to run Lasso
 
 ### LASSO for first infection
@@ -675,7 +674,6 @@ run_tv_model_lasso <-  function(outcome_pathogen, age_strata){
 }
 ```
 
-
 ## Run all lasso results
 
 ### Overall and stratified by age
@@ -768,6 +766,7 @@ coef_df <- map2_dfr(
       )
   }
 )
+
 ```
 
 ### 6mo-1yr
@@ -915,7 +914,6 @@ coef_df_18_49yr <- map2_dfr(
 )
 ```
 
-
 ```{r fig.height=20, eval=F}
 # Lasso coefficient forest plot
 p <- coef_df |>
@@ -967,7 +965,6 @@ outcome_labels <-
   select(outcome, outcome_label
          )
 ```
-
 
 ## Make heatmap dataframe for plotting
 
@@ -1234,6 +1231,7 @@ ggplot(
 ```
 
 ### 2-4 yr
+
 ```{r}
 heat_df_2_4yr <- coef_df_2_4yr |>
   mutate(
@@ -1359,6 +1357,7 @@ ggplot(
 ```
 
 ### 5-11 yr
+
 ```{r}
 heat_df_5_11yr <- coef_df_5_11yr |>
   mutate(
@@ -1484,8 +1483,8 @@ aes(
   ) 
 ```
 
-
 ### 12-17 yr
+
 ```{r}
 heat_df_12_17yr <- coef_df_12_17yr |>
   mutate(
@@ -1611,8 +1610,8 @@ aes(
   ) 
 ```
 
-
 ### 18-49 yr
+
 ```{r}
 heat_df_18_49yr <- coef_df_18_49yr |>
   mutate(
@@ -1833,10 +1832,14 @@ coef_df_first_infection <- map2_dfr(
   results_tv_cox_first_infection,
   names(results_tv_cox_first_infection),
   \(fit, outcome_name){
+
+    n_events <- fit$nevent
+
     tidy(fit, exponentiate = TRUE, conf.int = TRUE) |>
       filter(term != "(Intercept)") |>
       mutate(
         outcome = outcome_name,
+        n_events = n_events,
         exposure_type = case_when(
           str_detect(term, "^primary_within_") ~
             str_remove(term, "^primary_within_[0-9]+d_"),
@@ -1847,7 +1850,6 @@ coef_df_first_infection <- map2_dfr(
 ) |>
   mutate(hazard_ratio = estimate)
 ```
-
 
 #### Reinfection
 
@@ -1936,7 +1938,8 @@ heat_df_first_infection <- coef_df_first_infection |>
 
   # keep only TV exposure variables
   filter(exposure != "Baseline") |>
-  left_join(outcome_labels)
+  left_join(outcome_labels) |>
+  mutate(outcome_label = paste0(outcome_label, " (n=", n_events, ")" ))
 
 max_abs <- max(abs(heat_df$hazard_ratio), na.rm = TRUE)
 
@@ -2008,7 +2011,6 @@ heat_df_reinfection <- coef_df_reinfection |>
 
 ```
 
-
 ```{r fig.height = 6}
 
   heat_df_first_infection |>
@@ -2043,7 +2045,7 @@ ggplot(
     strip.background = element_blank(),
     strip.text = element_text(
       face = "bold",
-      size = 12
+      size = 11
     ),
 
     # remove y-axis tick marks
@@ -2076,9 +2078,6 @@ ggplot(
     )
   ) 
 ```
-
-
-
 
 ### Function to make forest plots for Cox time-varying models
 
@@ -2170,6 +2169,7 @@ plot_results_tv_cox <- function(cox_fit, outcome_name){
 ```
 
 ### Forest plots for first infection (Cox model)
+
 ```{r fig.height=8, results="asis"}
 plots_tv_cox_first_infection <- imap(results_tv_cox_first_infection, plot_results_tv_cox)
 
@@ -2229,6 +2229,7 @@ plot_results_baseline_cox <- function(cox_fit, outcome_name){
 ```
 
 ### Forest plots for BASELINE VARS first infection (Cox model)
+
 ```{r fig.height=8, results="asis"}
 plots_baseline_first_infection <- imap(results_tv_cox_first_infection, plot_results_baseline_cox)
 
@@ -2340,8 +2341,6 @@ for(i in seq_along(tbl_list)) {
 }
 ```
 
-
-
 ```{r}
 pos <- position_dodge(width = .8)
 
@@ -2451,7 +2450,6 @@ p <- dat_forest |>
 
 p
 ```
-
 
 ```{r fig.height=6, fig.width=6}
 p <- dat_forest |>
@@ -2596,3 +2594,218 @@ ggsave("testing.png",width=7.5, height=6)
 
 ```
 
+# Table 1
+
+```{r}
+illness_var <- primary_one_row_secondary_each_col |>
+  distinct(ptid) |>
+  mutate(at_least_one_sx_illness = 1)
+
+illness_count_var <-
+  primary_one_row_secondary_each_col |>
+  count(ptid) |> 
+  rename(n_sx_infections = n) 
+
+
+dat_tbl1b <-
+  base_ids |>
+  select(ptid, age_cat, household_id) |>
+  left_join(illness_var) |>
+  left_join(illness_count_var) |>
+  replace_na(list(at_least_one_sx_illness = 0,
+                   n_sx_infections  = 0,
+                  at_least_one_of_each_illness = 0,
+                  n = 0)) |>
+  mutate(n_sx_infections_cat = case_when(n_sx_infections == 0 ~ "0",
+                                         n_sx_infections == 1 ~ "1",
+                                         n_sx_infections == 2 ~ "2",
+                                         n_sx_infections <= 5 ~ "3-5",
+                                          n_sx_infections <= 10 ~ "6-10",
+                                         n_sx_infections <= 15 ~ "11-15",
+                                         T ~ "16 or more"
+                                         ),
+         # n_cat = case_when(n == 0 ~ "0",
+         #                   n == 1 ~ "1",
+         #                   n == 2 ~ "2",
+         #                  n <= 5 ~ "3-5",
+         #                  n >= 6 ~ "6 or more")
+         ) |>
+    mutate(age_cat = fct_relevel(age_cat, "6 mo-1 yr","2-4 yr","5-11 yr","12-17 yr", "18-49 yr"),
+           n_sx_infections_cat  = fct_relevel(n_sx_infections_cat , "0","1","2","3-5","6-10"))
+
+dat_tbl1 <- 
+  base_ids |> 
+  select(ptid, household_id,
+         age_cat, sex_cat, attends_dsj,
+         hh_income_cat, hh_members_cat, hh_children_cat) |>
+  mutate(female = case_when(sex_cat == "Missing" ~ NA_character_, sex_cat=="Female" ~ "Yes",
+                            sex_cat == "Male" ~ "No"),
+         attends_dsj = case_when(attends_dsj == "Missing" ~ NA_character_, T~ attends_dsj),
+         hh_income_cat = case_when(hh_income_cat == "Missing" ~ NA_character_, T~ hh_income_cat),
+         hh_members_cat = case_when(hh_members_cat == "Missing" ~ NA_character_, T~ hh_members_cat),
+         hh_children_cat = case_when(hh_children_cat == "Missing" ~ NA_character_, T~ hh_children_cat),
+         
+        ) |>
+  mutate(age_cat = fct_relevel(age_cat, "6 mo-1 yr","2-4 yr","5-11 yr","12-17 yr", "18-49 yr"),
+         hh_members_cat = fct_relevel(hh_members_cat, "1","2-3","4-5","6 or more"),
+         hh_income_cat = fct_relevel(hh_income_cat, "< 100K","100-200K")) |>
+  select(female, everything(), -sex_cat) |>
+  labelled::set_variable_labels(
+    female = "Female",
+    attends_dsj = "Attends daycare/school/job",
+    hh_income_cat = "Household income",
+    hh_members_cat = "Household size",
+    hh_children_cat = "Number of children in household"
+  ) 
+
+dat_tbl1 |>
+  select(-ptid, -household_id) |>
+  tbl_summary(by=age_cat, missing="no") |>
+  add_overall() |>
+  bold_labels()
+
+dat_tbl1b |>
+  select(-ptid, -household_id, -n_sx_infections) |>
+  labelled::set_variable_labels(at_least_one_sx_illness = "At least one symptomatic infection",
+                                n_sx_infections_cat = "Number of symptomatic infections") |>
+  tbl_summary(by=age_cat, missing="no") |>
+  add_overall() |>
+  bold_labels()
+
+
+illness_ever_by_illness_var <-
+  primary_one_row_secondary_each_col |>
+  distinct(ptid, primary_pathogen_illness_collapsed) |>
+  mutate(at_least_one_of_each_illness = 1)
+
+illness_count_by_illness_var <-
+  primary_one_row_secondary_each_col |>
+  count(ptid, primary_pathogen_illness_collapsed) 
+
+base_ids |>
+  select(ptid, age_cat) |>
+  inner_join(primary_one_row_secondary_each_col |> select(ptid, primary_pathogen_illness_collapsed)) |>
+  select(-ptid) |>
+  labelled::set_variable_labels( primary_pathogen_illness_collapsed = "Number of illness episodes") |>
+  tbl_summary(by=age_cat, missing="no") |>
+  add_overall() |>
+  bold_labels()
+
+
+base_ids |>
+  select(ptid, age_cat) |>
+  inner_join(primary_one_row_secondary_each_col |> select(ptid, primary_pathogen_illness_collapsed)) |>
+  distinct(ptid, age_cat,  primary_pathogen_illness_collapsed) |>
+  select(-ptid) |>
+ labelled::set_variable_labels( primary_pathogen_illness_collapsed = "Number of participants with at least one illness episodes") |>
+  tbl_summary(by=age_cat, missing="no") |>
+  add_overall() |>
+  bold_labels()
+```
+
+```{r}
+library(gt)
+library(gtsummary)
+
+color_by_pct <- function(tbl,
+                         domain = c(0, 100),
+                         colors = c("#4575B4", "#FFFFBF", "#D73027"),
+                         gap_px = 16) {
+  # ^stat_[0-9]+$ now includes stat_0 (Overall), so it gets colored too
+  stat_cols <- names(tbl$table_body) |> stringr::str_subset("^stat_[0-9]+$")
+
+  pct <- tbl$table_body |>
+    dplyr::transmute(dplyr::across(
+      dplyr::all_of(stat_cols),
+      ~ readr::parse_number(stringr::str_extract(.x, "(?<=\\()[^)]+"))
+    ))
+
+  pal <- scales::col_numeric(colors, domain = domain)
+
+  gt_tbl <- as_gt(tbl)
+  for (sc in stat_cols) {
+    for (i in which(!is.na(pct[[sc]]))) {
+      gt_tbl <- gt_tbl |>
+        tab_style(
+          cell_fill(color = pal(pct[[sc]][i])),
+          cells_body(columns = !!sc, rows = i)
+        )
+    }
+  }
+
+  # # whitespace gap between Overall and the age-group columns
+  # if ("stat_0" %in% stat_cols) {
+  #   gt_tbl <- gt_tbl |>
+  #     cols_add(.gap = "", .after = "stat_0") |>
+  #     cols_label(.gap = "") |>
+  #     cols_width(.gap ~ px(gap_px))
+  # }
+  gt_tbl
+}
+```
+
+```{r}
+base_ids |>
+  select(ptid, age_cat) |>
+  inner_join(primary_one_row_secondary_each_col |> select(ptid, primary_pathogen_illness_collapsed)) |>
+  select(-ptid) |>
+    mutate(age_cat = fct_relevel(age_cat, "6 mo-1 yr","2-4 yr","5-11 yr","12-17 yr", "18-49 yr")) |>
+
+  labelled::set_variable_labels(primary_pathogen_illness_collapsed = "Number of illness episodes") |>
+  tbl_summary(by = age_cat, missing = "no") |>
+  add_overall() |>
+  bold_labels() |>
+  color_by_pct()
+
+base_ids |>
+  select(ptid, age_cat) |>
+  inner_join(primary_one_row_secondary_each_col |> select(ptid, primary_pathogen_illness_collapsed)) |>
+  mutate(age_cat = fct_relevel(age_cat, "6 mo-1 yr","2-4 yr","5-11 yr","12-17 yr", "18-49 yr")) |>
+  distinct(ptid, age_cat, primary_pathogen_illness_collapsed) |>
+  select(-ptid) |>
+  labelled::set_variable_labels(primary_pathogen_illness_collapsed = "Number of participants with at least one illness episodes") |>
+  tbl_summary(by = age_cat, missing = "no") |>
+  add_overall() |>
+  bold_labels() |>
+  color_by_pct()
+```
+
+```{r}
+# `percent = "row"` is the key addition — default is COLUMN %,
+# so without it the colored numbers wouldn't be row percentages.
+library(gt)
+library(gtsummary)
+
+tbl <- dat_tbl1b |>
+  select(-ptid, -household_id, -n_sx_infections) |>
+  labelled::set_variable_labels(
+    at_least_one_sx_illness = "At least one symptomatic infection",
+    n_sx_infections_cat = "Number of symptomatic infections"
+  ) |>
+  tbl_summary(by = age_cat, missing = "no") |>   # unchanged from yours
+  add_overall() |>
+  bold_labels()
+
+stat_cols <- names(tbl$table_body) |> stringr::str_subset("^stat_[1-9][0-9]*$")
+
+# pull the % gtsummary already computed out of each "n (p%)" cell
+pct <- tbl$table_body |>
+  dplyr::transmute(dplyr::across(
+    dplyr::all_of(stat_cols),
+    ~ readr::parse_number(stringr::str_extract(.x, "(?<=\\()[^)]+"))
+  ))
+
+pal <- scales::col_numeric(c("#4575B4", "#FFFFBF", "#D73027"), domain = c(0, 100))
+
+gt_tbl <- as_gt(tbl)
+for (sc in stat_cols) {
+  for (i in which(!is.na(pct[[sc]]))) {
+    gt_tbl <- gt_tbl |>
+      tab_style(
+        cell_fill(color = pal(pct[[sc]][i])),
+        cells_body(columns = !!sc, rows = i)
+      )
+  }
+}
+gt_tbl
+```

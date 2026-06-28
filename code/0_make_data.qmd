@@ -85,6 +85,7 @@ dd <- "data/source/December 13 DataMart"
 
 # First enrollment
 study_start <- as.Date("2022-06-10")
+study_end <- as.Date("2024-03-31")
 
 # Read the Demographics dataset from the SAS file (.sas7bdat) and convert date of birth (dob) to Date format. Calculate the age at study start for each participant (could be negative if baby not yet born)
 dat_dem_dm <- read.sas7bdat(here::here(dd, "Demographics.sas7bdat")) |> 
@@ -264,11 +265,17 @@ dat_swab_minimum <-
 
 write_rds(dat_swab_minimum, here::here("data/derived/flat_files/dat_swab_minimum.rds"))
 
+## create a noisy data set for Ayisha and Bethany
+dat_swab_deid <- dat_swab |>
+  
+
 # For many of the viruses, we only care about the OA Sx or pre sx eligible swabs
 dat_swab_minimum_oa_sx <- dat_swab_minimum |> filter(oa_elig_sx == 1 |
-                                                     oa_elig_presx == 1) 
+                                                     oa_elig_presx == 1)
+```
 
 
+```{r}
 # create a string of unique illnesses for counting. i.e. we don't want to double count flu a and flu a h1
 # unique_illlnesses_key <- data.frame(illness =
 #                         c("oa_sars_cov_2_pos",
@@ -296,6 +303,8 @@ dat_swab_minimum_oa_sx <- dat_swab_minimum |> filter(oa_elig_sx == 1 |
 #                                         "Adenovirus"
 #                                         ))
 ```
+
+
 
 ## Temp figure for swab positivity
 
@@ -362,11 +371,11 @@ virus_colors <- c(
 )
 
 # identify virus columns
-virus_cols <- names(dat_swab_minimum) %>%
+virus_cols <- names(dat_swab_minimum) |>
   str_subset("_pos$") 
 
 # derive age + epi week
-dat2 <- dat_swab_minimum %>%
+dat2 <- dat_swab_minimum |>
   drop_na(dob) |>
   mutate(
     swab_dt  = as.Date(swab_dt),
@@ -400,40 +409,39 @@ dat2 <- dat_swab_minimum %>%
   )
 
 # weekly participant counts by age category
-weekly_swabs <- dat2 %>%
-  group_by(epi_week, age_cat) %>%
+weekly_swabs <- dat2 |>
+  group_by(epi_week, age_cat) |>
   summarize(
     n_ptids = n_distinct(ptid),
     .groups = "drop"
-  )
-
+  ) 
 # total counts for scaling
-weekly_totals <- weekly_swabs %>%
-  group_by(epi_week) %>%
+weekly_totals <- weekly_swabs |>
+  group_by(epi_week) |>
   summarize(
     total_ptids = sum(n_ptids),
     .groups = "drop"
   )
 
 # weekly virus positivity
-weekly_pos <- dat2 %>%
+weekly_pos <- dat2 |>
   pivot_longer(
     cols = all_of(virus_cols),
     names_to = "virus",
     values_to = "positive"
-  ) %>%
+  ) |>
    mutate(virus_collapsed = case_when(
-    str_detect(virus, "hpiv") ~ "HPIV",
-    str_detect(virus, "adv") ~ "ADV",
-    str_detect(virus, "ev") ~ "EV",
-    str_detect(virus, "flu") ~ "FLU",
-    str_detect(virus, "hcov") ~ "HCOV",
-    str_detect(virus, "hmpv") ~ "HMPV",
-    str_detect(virus, "rhino") ~ "RV",
+    str_detect(virus, "hpiv") ~ "H. Parainfluenza",
+    str_detect(virus, "adv") ~ "Adenovirus",
+    str_detect(virus, "ev") ~ "Enterovirus",
+    str_detect(virus, "flu") ~ "Influenza",
+    str_detect(virus, "hcov") ~ "H. Coronavirus",
+    str_detect(virus, "hmpv") ~ "H. Metapneumovirus",
+    str_detect(virus, "rhino") ~ "Rhinovirus",
     str_detect(virus, "rsv") ~ "RSV",
-    str_detect(virus, "sars") ~ "SC2"
+    str_detect(virus, "sars") ~ "SARS-CoV-2"
   )) |>
-  group_by(epi_week, virus_collapsed) %>%
+  group_by(epi_week, virus_collapsed) |>
   summarize(
     pct_pos = mean(positive, na.rm = TRUE) * 100,
     .groups = "drop"
@@ -527,6 +535,275 @@ guides(
 p
 
 ggsave(here::here("output/positivity.png"), width=8, height=7)
+```
+
+
+# Enrollment numebrs over time
+
+```{r}
+library(tidyverse)
+
+# Weekly time grid spanning the study
+# (assumes enrollment_dt / withdrawal_dt are Date; withdrawal_dt = NA means still enrolled)
+weeks <- tibble(
+  week = seq(
+    from = study_start,
+    to   = study_end,
+    by   = "week"
+  )
+)
+
+# Active enrollment at each week
+# enrollment_by_week <- weeks |>
+#   mutate(n_enrolled = map_int(week, \(w) sum(
+#     dat_dem_enrl$enrolled_date <= w &
+#       (is.na(dat_dem_enrl$withdrawal_date) | dat_dem_enrl$withdrawal_date > w)
+#   )))
+
+dat_important_dates <- dat_dem_enrl |>
+  select(ptid, withdrawal_date) |>
+  left_join(dat_swab_minimum |> select(ptid, swab_dt)) |>
+  group_by(ptid) |>
+  filter(swab_dt == min(swab_dt)) |>
+  rename(first_swab_dt = swab_dt)
+
+enrollment_by_week <- weekly_totals |>            # already on the epi_week grid
+  distinct(epi_week) |>
+  mutate(
+    week_end = epi_week + 6,                       # Saturday, end of the Sun-start week
+    n_enrolled = map_int(week_end, \(w) sum(
+      dat_important_dates$first_swab_dt <= w &
+        (is.na(dat_important_dates$withdrawal_date) | dat_important_dates$withdrawal_date > w)
+    ))
+  )
+
+ggplot(enrollment_by_week, aes(week_end, n_enrolled)) +
+  geom_area(fill = "steelblue", alpha = 0.3) +
+  geom_line(color = "steelblue", linewidth = 1.2) +
+  labs(x = "Study week", y = "Number enrolled") +
+  theme_bw()
+```
+
+```{r}
+
+# Scale enrollment onto the primary (count) axis so it reads as a backdrop
+y_max        <- max(weekly_totals$total_ptids, na.rm = TRUE)
+enroll_scale <- y_max / max(enrollment_by_week$n_enrolled, na.rm = TRUE)
+
+  
+p <-
+  ggplot() +
+  # enrollment backdrop (drawn first = sits behind bars and lines)
+  geom_area(
+    data = enrollment_by_week,
+    aes(x = week_end, y = n_enrolled * enroll_scale),
+    fill = "grey85",
+    color = NA
+  ) +
+  # stacked bars by age category
+  geom_col(
+    data = weekly_swabs,
+    aes(
+      x = epi_week,
+      y = n_ptids,
+      fill = age_cat
+    ),
+    alpha = 0.7
+  ) +
+  # virus positivity lines
+  geom_line(
+    data = weekly_pos,
+    aes(
+      x = epi_week,
+      y = pct_pos * scale_factor,
+      color = virus_collapsed
+    ),
+    linewidth = 1.1,
+    alpha = 0.6
+  ) +
+  scale_fill_manual(values = age_colors) +
+  scale_color_manual(values = virus_colors) +
+  scale_y_continuous(
+    name = "Number of\nparticipants\nswabbed",
+    limits = c(0, max(weekly_totals$total_ptids, na.rm = TRUE)),
+    sec.axis = sec_axis(
+      ~ . / scale_factor,
+      name = "Percent\npositivity (%)",
+      breaks = seq(0, max_pct, by = 2)
+    )
+  ) +
+  labs(
+    title = "Number of swabs by age, and percent positivity of each virus, over study time",
+    x = "Epidemiologic week",
+    fill = "Age category",
+    color = "Virus"
+  ) +
+  theme_bw() +
+  theme(
+    legend.position = "bottom",
+    legend.box = "vertical"
+  ) +
+  guides(
+    fill  = guide_legend(title = "Age category", ncol = 5),
+    color = guide_legend(title = "Virus", ncol = 3)
+  ) +
+  theme(
+    axis.title.y = element_text(angle = 0, vjust = 0.5),
+    axis.title.y.right = element_text(angle = 0, vjust = 0.5)
+  )
+p
+```
+
+
+```{r}
+library(patchwork)
+
+# A) swabs by age
+pB <- ggplot(weekly_swabs, aes(epi_week, n_ptids, fill = age_cat)) +
+  geom_col(alpha = 0.8) +
+  scale_fill_manual(values = age_colors) +
+  labs(y = "Number of\nparticipants\nsuccessfully\nswabbed", fill = "Age category") +
+  theme_bw() +
+  theme(
+    axis.title.x = element_blank(),
+    axis.text.x  = element_blank(),
+    axis.ticks.x = element_blank(),
+    axis.title.y = element_text(angle = 0, vjust = 0.5)
+  )
+
+# linetypes chosen to break ties within similar-color clusters.
+# names must match the virus_collapsed levels exactly. Only 6 valid
+# linetypes exist, so with 9 viruses you reuse some — just make sure a
+# reused linetype pairs with a *dissimilar* color.
+virus_linetypes <- c(
+   "Adenovirus"    = "solid",
+   "Enterovirus"    = "dashed",  
+   "H. Coronavirus"    = "solid",
+   "H. Metapneumovirus" = "dashed",
+   "H. Parainfluenza"   = "dotted",
+   "Influenza"         = "dotdash",
+   "RSV"      = "longdash",
+   "Rhinovirus"      = "twodash",
+   "SARS-CoV-2"     = "dotted")
+
+# B) positivity by virus (own axis now — no scale_factor)
+pC <- weekly_pos |>
+  filter(epi_week > as.Date("2022-07-10")) |>
+  ggplot(aes(epi_week, pct_pos,
+             color = virus_collapsed
+             # , linetype = virus_collapsed
+             )) +
+  geom_line(linewidth = 1.1, alpha = .8) +
+  scale_color_manual(values = virus_colors,    name = "Virus") +
+  # scale_linetype_manual(values = virus_linetypes, name = "Virus") +
+  coord_cartesian(xlim = range(weekly_swabs$epi_week)) +
+  labs(y = "Percent\npositivity (%)", x = "Epi-week",
+       caption = "Percentages for weeks with < n=100 enrollment numbers not shown.") +
+  theme_bw() +
+  theme(
+   # axis.title.x = element_blank(),
+    #axis.text.x  = element_blank(),
+    #axis.ticks.x = element_blank(),
+    axis.title.y = element_text(angle = 0, vjust = 0.5)
+  )
+
+# C) enrollment
+pA <- ggplot(enrollment_by_week, aes(epi_week, n_enrolled)) +
+  geom_area(fill = "steelblue", alpha = 0.3) +
+  geom_line(color = "steelblue", linewidth = 1.2) +
+  labs(y = "Number of\nparticipants\nenrolled", x = "Epidemiologic week") +
+  theme_bw() +
+  theme(axis.title.y = element_text(angle = 0, vjust = 0.5))
+
+# shared x extent
+x_lims <- as.Date(c("2022-06-01","2024-04-01"))
+```
+
+```{r}
+# something wrong in plot because this looks ok
+weekly_swabs |> group_by(epi_week) |> summarize(n = sum(n_ptids)) |> left_join(enrollment_by_week) |> filter(n_enrolled < n)
+```
+
+
+```{r}
+
+pA1 <- ggplot(enrollment_by_week, aes(epi_week, n_enrolled)) +
+  # geom_area(fill = "steelblue", alpha = 0.3) +
+  geom_line(color = "gray20", linewidth = 1.1, linetype="dashed") +
+  geom_col(data = weekly_swabs, aes(epi_week, n_ptids, fill = age_cat)) +
+  scale_fill_manual(values = age_colors) +
+  theme_bw() +
+  theme(axis.title.y = element_text(angle = 0, vjust = 0.5)) +
+  # geom_col(alpha = 0.8) +
+  scale_fill_manual(values = age_colors) +
+  labs(y = "Number of\nparticipants\nsuccessfully\nswabbed", fill = "Age category",
+        x = "Epidemiologic week") +
+  theme_bw() +
+  theme(
+    axis.title.x = element_blank(),
+    axis.text.x  = element_blank(),
+    axis.ticks.x = element_blank(),
+    axis.title.y = element_text(angle = 0, vjust = 0.5)
+  )
+
+(pA1 / pC) +
+    plot_layout(guides = "collect", heights = c(4,4)) &
+  coord_cartesian(xlim = x_lims)  &
+  theme(legend.position = "bottom", legend.box = "vertical")
+  # theme(legend.position = "bottom")
+
+ggsave("positivity_panel.png", height=8, width=8)
+```
+
+```{r}
+# lookup: virus level -> panel. Names must match virus_collapsed levels exactly.
+group_lookup <- c(
+  "SARS-CoV-2"          = "SARS-CoV-2 / Influenza / RSV",
+  "Influenza"           = "SARS-CoV-2 / Influenza / RSV",
+  "RSV"                 = "SARS-CoV-2 / Influenza / RSV",
+  "Rhinovirus"          = "Rhinovirus / Adenovirus / Enterovirus",
+  "Adenovirus"          = "Rhinovirus / Adenovirus / Enterovirus",
+  "Enterovirus"         = "Rhinovirus / Adenovirus / Enterovirus",
+  "H. Parainfluenza"    = "HPIV / HCoV / HMPV",
+  "H. Coronavirus"      = "HPIV / HCoV / HMPV",
+  "H. Metapneumovirus"  = "HPIV / HCoV / HMPV"
+)
+
+pC_split <- weekly_pos |>
+  filter(epi_week > as.Date("2022-07-10")) |>
+  mutate(
+    virus_group = factor(
+      group_lookup[as.character(virus_collapsed)],   # as.character() is essential — see below
+      levels = c("SARS-CoV-2 / Influenza / RSV",
+                 "Rhinovirus / Adenovirus / Enterovirus",
+                 "HPIV / HCoV / HMPV")
+    )
+  ) |>
+  ggplot(aes(epi_week, pct_pos, color = virus_collapsed)) +
+  geom_line(linewidth = 1.1, alpha = .8) +
+  scale_color_manual(values = virus_colors, name = "Virus") +
+  facet_wrap(~ virus_group, ncol = 1) +
+  coord_cartesian(xlim = range(weekly_swabs$epi_week)) +
+  labs(y = "Percent\npositivity (%)",
+       caption = "Percentages for weeks with < n=100 enrollment numbers not shown.") +
+  theme_bw() +
+  theme(
+    axis.title.x = element_blank(),
+    axis.text.x  = element_blank(),
+    axis.ticks.x = element_blank(),
+    axis.title.y = element_text(angle = 0, vjust = 0.5)
+  )
+```
+
+
+
+
+```{r fig.height=9}
+(pA / pB / pC) +
+    plot_layout(guides = "collect", heights = c(1, 4, 4)) &
+  coord_cartesian(xlim = x_lims)  &
+  theme(legend.position = "bottom", legend.box = "vertical")
+  # theme(legend.position = "bottom")
 ```
 
 
