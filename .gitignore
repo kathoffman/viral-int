@@ -4,3 +4,6 @@
 .Ruserdata
 data/*
 .positai
+
+/.quarto/
+**/*.quarto_ipynb

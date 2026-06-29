@@ -1,0 +1,486 @@
+---
+title: "Basic data cleaning"
+format:
+  html:
+    code-fold: false
+    # code-summary: "Show code"
+    df_print: kable
+    toc: true
+    toc-depth: 3
+editor: source
+---
+
+This script does basic data cleaning to the swab data (classifying positive and negative swabs) and demographic data. Also creates a simulated dataset for WCM interns Bethany and Ayisha.
+
+## Setup
+
+```{r}
+knitr::opts_chunk$set(echo = T, warning=F, message=F)
+```
+
+```{r}
+pacman::p_load(tidyverse,
+               lubridate,
+               data.table,
+               RCurl, 
+               conflicted, # Handles naming conflicts between packages
+               waldo, 
+               arsenal,  # Useful for testing, comparison, and data wrangling
+               survival, 
+               survminer, # Used for survival analysis and plotting
+               janitor, 
+               GGally,     # Used for data cleaning and visualization
+               # tidylog,
+               sas7bdat, # Log transformations and SAS file support
+               gt,
+               gtsummary, # Used for summarizing data and creating tables
+               furrr,  
+               tidylog,
+               future,            # Parallelization
+               gee, broom)          # Generalized estimating equations and tidying model results
+
+plan(multisession) # Parallelization via future setup
+
+# Ensure that the `dplyr::filter` function is preferred in case of conflicts
+conflicts_prefer(dplyr::filter)
+
+# Resolving conflicts by prioritizing `tidylog` functions for logging transformations
+conflict_prefer_all("tidylog")
+
+set.seed(7)
+```
+
+## Read in and resave swab data
+
+Minor cleaning to swab data. Resave because dataset is large/long to load.
+
+```{r eval=F}
+# Read the raw swab data from a SAS dataset (.sas7bdat) file using the `read.sas7bdat` function
+# The file is located at the directory path defined by `dd`, which points to "data/source/December 13 DataMart"
+dat_swab_dm <- read.sas7bdat(here::here("data/source/December 13 DataMart/Swab.sas7bdat"))
+
+# Switch swab_dt to date and save as an RDS file (faster loading)
+dat_swab <- 
+  dat_swab_dm |>  # Start with the cleaned swab data
+    mutate(swab_dt = sas_numeric_to_date(swab_date)) |>
+  drop_na(swab_dt) |>
+  select(-swab_date)
+
+saveRDS(dat_swab, file=here::here("data/derived/flat_files/dat_swab.rds"))
+```
+
+```{r}
+dat_swab_dm_clean <- read_rds(here::here("data/derived/flat_files/dat_swab.rds"))
+```
+
+## Read in necessary SAS files from Datamart.
+
+```{r}
+# Set the directory for reading in raw data
+dd <- "data/source/December 13 DataMart"
+# Load demographics data and clean up necessary columns
+
+# First enrollment
+study_start <- as.Date("2022-06-10")
+study_end <- as.Date("2024-03-31")
+
+# Read the Demographics dataset from the SAS file (.sas7bdat) and convert date of birth (dob) to Date format. Calculate the age at study start for each participant (could be negative if baby not yet born)
+dat_dem_dm <- read.sas7bdat(here::here(dd, "Demographics.sas7bdat")) |> 
+  mutate(dob = sas_numeric_to_date(dob)) |>  # Convert SAS numeric date to R Date format
+  mutate(age_at_study_start = as.numeric(difftime(study_start, dob, unit="days"))/365.25) 
+
+# Read the Withdrawal dataset from the SAS file (.sas7bdat)
+dat_wd_dm <- read.sas7bdat(here::here(dd, "Withdrawal.sas7bdat")) |> 
+  # Select relevant columns: ptid (patient ID), withdrawal_date, and withdrawal_reason
+  select(ptid, withdrawal_date, withdrawal_reason) |> 
+  # Convert the SAS numeric date for withdrawal to an R Date object
+  mutate(withdrawal_date = sas_numeric_to_date(withdrawal_date))
+```
+
+# Household data
+
+`house_children` :	How many children (under 18 years of age) share your kitchen or living space?	
+
+Num	N	
+0 = 0 children
+1 = 1 child
+2 = 2 children
+3 = 3 children
+4 = 4 children
+5 = 5 children
+6 = 6-10 children
+11 = More than 10 children
+(null) = Not answered or not applicable"
+
+`hh_income` :	Household pretax income last year
+
+0 = $0 to $24,999 
+1 = $25,000 to $49,999 
+2 = $50,000 to $74,999 
+3 = $75,000 to $99,999 
+4 = $100,000 to $124,999 
+5 = $125,000 to $199,999  
+6 = $200,000 to $299,999 
+7 = $300,000 to $499,999 
+8 = $500,000 or more 
+9 = Prefer not to say
+(null) = Not answered or not applicable"
+
+`housing_type` :	Where do you live?	Num	N	"1 = House, condo, or townhouse
+3 = Shelter
+4 = Apartment
+5 = Dormitory
+6 = Assisted living facility
+7 = Skilled nursing center
+8 = No consistent primary residence
+9 = Other
+(null) = Not answered or not applicable"
+
+`house_members` :	Including yourself, how many people share your kitchen or living space?	
+
+1 = I live by myself
+2 = 2 people
+3 = 3 people
+4 = 4 people
+5 = 5 people
+6 = 6-10 people
+11 = More than 10 people
+(null) = Not answered or not applicable"
+
+```{r}
+# Extract Household variables
+dat_hh_dm <- read.sas7bdat(here::here(dd, "Household.sas7bdat"))
+
+dat_hh <-
+  dat_hh_dm |>
+  select(household_id, housing_type:hh_income) |>
+  # convert categorical housing variables to factors
+  mutate(house_members = case_when(house_members <= 5 ~ as.character(house_members),
+                                   house_members > 5 ~ "6 or more",
+                                   TRUE ~ "Missing"),
+         house_children = case_when(house_children <= 5 ~ as.character(house_children),
+                                    house_children > 5 ~ "6 or more",
+                                    TRUE ~ "Missing"),
+         hh_income_cat = case_when(hh_income < 4 ~ "< $100K",
+                                   hh_income %in% 4:5 ~ "$100-200K",
+                                   hh_income %in% 6:8 ~ "> $200K",
+                                   TRUE ~ "Missing")
+         )
+
+saveRDS(dat_hh, here::here("data/derived/dat_hh.rds"))
+```
+
+# Enrollment data
+
+```{r}
+### Extract enrollment from all who were officially enrolled in the study
+
+# Read the Enrollment dataset from a SAS file (.sas7bdat)
+dat_enrollment <- sas7bdat::read.sas7bdat(here::here(dd,"Enrollment.sas7bdat")) |> 
+  # Convert SAS numeric dates (blood_bl_date and enrolled_date) to actual Date objects
+  mutate(
+    blood_bl_date = sas_numeric_to_date(blood_bl_date),  # Convert blood baseline date
+    enrolled_date = sas_numeric_to_date(enrolled_date)   # Convert enrollment date
+  ) |> 
+  # Filter the data to keep only those who were officially enrolled in the study (enrolled == 1)
+  filter(enrolled == 1) |> 
+  # Select relevant columns: patient ID (ptid), enrollment date, and baseline blood draw date
+  select(ptid, household_id, enrolled_date, blood_bl_date)
+```
+
+# Attendance data
+
+`attend` :	Do you currently have a job or go to school or daycare?	
+
+0 = No, I do not have a job or attend school/daycare
+1 = Yes, I have a job
+2 = Yes, I go to school
+3 = Yes, I go to daycare
+4 = Yes, I have a job and attend school"
+
+```{r}
+dd <- "data/source/December 13 DataMart"
+
+dat_attend <-  read.sas7bdat(here::here(dd, "Attendance.sas7bdat"))  |>
+  clean_names() |>
+  mutate(sdate = sas_numeric_to_date(sdate))
+
+# Process attendance data and create a new variable indicating attendance frequency
+var_attend <- dat_attend |> 
+  arrange(sdate) |>  # Arrange by attendance date
+  distinct(ptid, .keep_all = T) |>  # Keep only the first attendance record per participant
+  select(ptid, attend, attend_often) |>  # Select relevant columns
+  mutate(attends_dsj = case_when(
+    attend == 0 ~ 0,  # If no attendance, set to 0
+    attend %in% 1:4 ~ 1  # Write in data dictionary label
+  ))
+```
+
+# Join the demographics data with enrollment, swab, household, and withdrawal data
+
+```{r}
+dat_dem_enrl <- dat_dem_dm |> 
+  inner_join(dat_enrollment) |>  # Only keep records that match in the enrollment data (N=3578)
+  inner_join(dat_swab_dm_clean |> distinct(ptid)) |>  # Only include participants who have swab data (don't include those who never swabbed)
+  # add in withdrawal, hh children, and attendance data
+  left_join(dat_wd_dm) |>
+  left_join(dat_hh) |>
+  left_join(var_attend) 
+```
+
+# Filter out swab data to contain only those who were enrolled.
+
+```{r}
+dat_swab <-
+  dat_swab_dm_clean |>
+  filter(ptid %in% dat_dem_enrl$ptid)
+```
+
+
+# Prepare base data (demographics, etc. trimmed down to be ready )
+
+All times should be relative to the study start (June 1, 2022).
+
+First, create the enrollment times. We will filter out rows before enrollment at the very end.  (When using tmerge, you cannot mutate the dataframe in between tmerge steps. The class of the object will change.)
+
+```{r}
+study_start_date <- min(dat_dem_enrl$enrolled_date)
+study_end_date <- as.Date("2024-03-31")
+
+# I think we need to just have a study end date as the final tstop for now, and then we can go backwards from there
+base_ids <- dat_dem_enrl |>
+  mutate(age = as.numeric(study_start_date - dob) / 365.25) |>
+  mutate(
+    age_cat = case_when(age < 2 ~ "6 mo-1 yr",
+                        age < 5 ~ "2-4 yr",
+                        age < 12 ~ "5-11 yr",
+                        age < 18 ~ "12-17 yr",
+                        18 >= 18 ~ "18-49 yr"),
+    age_cat = fct_relevel(age_cat,"18-49 yr", # make adults the reference category
+                               "6 mo-1 yr","2-4 yr", "5-11 yr", "12-17 yr"),
+    study_end_time = as.numeric(study_end_date - study_start_date),
+    withdrawal_end_time = as.numeric(withdrawal_date - study_start_date),
+    censoring_time = pmin(study_end_time, withdrawal_end_time, na.rm = T)
+  )  |>
+  mutate(hh_income_cat = case_when(hh_income %in% 0:3 ~ "< 100K",
+                                   hh_income %in% 4:5 ~ "100-200K",
+                                   T ~ "> 200K" ),
+         sex_cat = case_when(sex == 1 ~ "Female", sex==0 ~ "Male", TRUE ~ "Missing"),
+         hh_income_cat = fct_relevel(hh_income_cat, "< 100K", "100-200K"),
+         hh_members_cat = case_when(house_members == 1 ~ "1",
+                                house_members %in% 2:3 ~ "2-3",
+                                house_members %in% 4:5 ~ "4-5",
+                                TRUE ~ house_members),
+         hh_children_cat = case_when(house_children %in% c("2", "3") ~ "2-3",
+                                     house_children %in% c("4", "5") ~ "4-5",
+                                     TRUE ~ house_children
+                                     )
+         ) |>
+    select(ptid, household_id, censoring_time, age, age_cat, sex, hh_income_cat, hh_members_cat, attends_dsj, hh_children_cat) 
+```
+
+
+
+# Organize symptom data
+
+I think eventually we want a dataframe that contains all the symptoms in long-form (date, symptom) or just (date)
+
+```{r}
+
+```
+
+
+# Data cleaning
+
+## Classify all the Open Array (OA) swabs as positive vs. negative
+
+Viruses classified so far (positive or inconclusive = positive):
+
+- SARS-CoV-2
+
+- RSV A
+- RSV B
+
+- Flu A*
+- Flu A H1
+- Flu A H3
+- Flu B
+
+- hMPV (Human Metapneumovirus)
+
+- EV Pan (Human Enterovirus)
+- EV D68
+
+- HPIV 1/2 or 3/4 (Human Parainfluenza)
+
+- Rhinovirus
+
+- HCoV Alpha (229E or NL63)
+- HCoV Beta (OC43 or HKU1)
+
+- Adenovirus
+
+<!-- # Check on flu A inconsistences -->
+
+<!-- ```{r, eval=F} -->
+<!-- dat_swab_dm_clean |>  -->
+<!--   filter(oa_elig_sx == 1) |> -->
+<!--   filter(!(oa_flu_a_h1 %in% 1:2), !(oa_flu_a_h3 %in% 1:2), oa_flu_a_pan %in% 1:2) |> -->
+<!--   select(ptid:asx_cli_ari_ili, contains("flu")) |> -->
+<!--   write_csv(here::here("data/data-checks/flu_a_inconsistency.csv")) -->
+<!-- ``` -->
+
+
+### Define a positive swab as a positive Open Array (OA) result
+
+```{r}
+# Create positive pathogen for pathogens of interest (leave granular for creating illness episodes)
+# for example, we are only going to look at RSV (not RSV A and RSV B individually), but we still want an RSV B infection 1 week after an RSV A infection to trigger a new RSV illness episode.
+# Keep only minimal columns for later steps (ends in _pos)
+# Note that these swab results contain tests for both asymptomatic and symptomatic swabbing
+dat_swab_minimum <- 
+  dat_swab |>
+  mutate(# SARS COV 2
+         oa_sars_cov_2_pos = case_when(oa_sars_cov_2 %in% 1:2 ~ 1,
+                                    TRUE ~ 0),
+         
+         # RSV
+         oa_rsv_a_pos = case_when(oa_rsv_a %in% 1:2 ~ 1,
+                             TRUE ~ 0),
+         
+          oa_rsv_b_pos = case_when(oa_rsv_b %in% 1:2 ~ 1,
+                             TRUE ~ 0),
+
+         # FLU
+         oa_flu_a_noh1h3_pos = case_when(
+                                  oa_flu_a_h1   %in% 1:2 ~ 0,
+                                  oa_flu_a_h3   %in% 1:2 ~ 0,
+                                  oa_flu_a_pan  %in% 1:2 ~ 1,
+                                TRUE ~ 0),
+         
+         oa_flu_a_h1_pos = case_when(oa_flu_a_h1   %in% 1:2 ~ 1,
+                                TRUE ~ 0),
+         oa_flu_a_h3_pos = case_when(oa_flu_a_h3   %in% 1:2 ~ 1,
+                                TRUE ~ 0),
+         
+         oa_flu_b_pos = case_when(oa_flu_b_pan  %in% 1:2 ~ 1,
+                                TRUE ~ 0),
+         
+         # HMPV - Human Metapneumovirus (hMPV)
+         oa_hmpv_pos = case_when(oa_hmpv %in% 1:2 ~ 1, 
+                                TRUE ~ 0),
+         
+         # EV - Enterovirus
+          oa_ev_d68_pos = case_when(oa_ev_d68 %in% 1:2 ~ 1,
+                            TRUE ~ 0),
+         oa_ev_pan_pos = case_when(oa_ev_pan %in% 1:2 ~ 1, 
+                              T ~ 0),
+         
+         # HPIV
+         hpiv_1or2_pos = case_when(oa_hpiv1_hpiv2 %in% 1:2 ~ 1,
+                                TRUE ~ 0),
+         hpiv_3or4_pos = case_when(oa_hpiv3_hpiv4 %in% 1:2 ~ 1,
+                                TRUE ~ 0),
+         
+         # RHINOVIRUS
+         oa_rhinovirus_pos = case_when(oa_rv_1of2 %in% 1:2 ~ 1,
+                                   oa_rv_2of2 %in% 1:2 ~ 1,
+                                   TRUE ~ 0),
+
+         # ADENOVIRUS
+         oa_adv_pos = case_when(oa_adv_1of2 %in% 1:2 ~ 1,
+                                oa_adv_2of2 %in% 1:2 ~ 1,
+                                TRUE ~ 0),
+  
+        # HCOV
+         oa_hcov_nl63_pos = case_when(oa_cov_nl63 %in% 1:2 ~ 1,
+                                     TRUE ~ 0),
+         oa_hcov_229e_pos = case_when(oa_cov_229e %in% 1:2 ~ 1,
+                                     TRUE ~ 0),
+
+         oa_hcov_hku1_pos = case_when(oa_cov_hku1 %in% 1:2 ~ 1,
+                                     TRUE ~ 0),
+
+          oa_hcov_oc43_pos = case_when(oa_cov_oc43 %in% 1:2 ~ 1,
+                                     TRUE ~ 0)
+         ) |>
+  select(ptid, swab_dt, oa_elig_sx, oa_elig_presx, cli_1:asx_cli_ari_ili,
+         ends_with("_pos")) |>
+  inner_join(dat_dem_enrl |> select(ptid, dob, age_at_study_start))
+  
+
+write_rds(dat_swab_minimum, here::here("data/derived/flat_files/dat_swab_minimum.rds"))
+
+# For many of the viruses, we only care about the OA Sx or pre sx eligible swabs
+dat_swab_minimum_oa_sx <- dat_swab_minimum |> filter(oa_elig_sx == 1 |
+                                                     oa_elig_presx == 1)
+```
+
+```{r}
+deid_lookup <- dat_swab_minimum |>
+  distinct(ptid, age_at_study_start) |>
+  # new IDs for the participant 
+  mutate(deid = match(ptid, unique(ptid)),
+  # how many days should we shift the dates for this participant by?
+        shift_days = sample(-180:180, size=n(), replace=T),
+        age_at_study_start_shuffled = sample(age_at_study_start)
+  )
+
+## create a deided swab data set for Ayisha and Bethany
+dat_swab_minimum_deid <-
+  dat_swab_minimum |>
+  left_join(deid_lookup) |>
+  mutate(swab_dt = swab_dt + shift_days) |>
+  select(-ptid, -dob, -age_at_study_start, -shift_days) |>
+  # rename columns so the code runs for Ayisha and Bethany with deidentified dataset
+  select(ptid = deid, age_at_study_start = age_at_study_start_shuffled, everything()) |>
+  arrange(ptid, swab_dt)
+
+dat_swab_minimum_oa_sx_deid  <-
+  dat_swab_minimum_deid |> filter(oa_elig_sx == 1 | oa_elig_presx == 1)
+```
+
+```{r}
+base_ids_deid <- 
+  base_ids |>
+  # first, shuffle all the columns! makes fully deidentified
+  mutate(across(everything(), sample)) |>
+  inner_join(deid_lookup) |>
+  # remove excess columns
+  select(-age, -ptid, -shift_days,
+         -age_at_study_start, -age_cat) |>
+  # rename the deid ptid and matching age from the lookup table we made earlier
+  rename(age = age_at_study_start_shuffled,
+         ptid = deid) |>
+  select(ptid, everything()) |>
+  # redo age cats with the new ages that match the swab deid datast
+  mutate(age_cat = case_when(age < 2 ~ "6 mo-1 yr",
+                        age < 5 ~ "2-4 yr",
+                        age < 12 ~ "5-11 yr",
+                        age < 18 ~ "12-17 yr",
+                        18 >= 18 ~ "18-49 yr"),
+    age_cat = fct_relevel(age_cat,"18-49 yr", # make adults the reference category
+                               "6 mo-1 yr","2-4 yr", "5-11 yr", "12-17 yr")) |>
+  arrange(ptid)
+```
+
+
+# Save datasets for next steps
+
+## Real data
+
+```{r}
+saveRDS(dat_dem_enrl, here::here("data/derived/dat_dem_enrl.rds"))
+saveRDS(dat_swab_minimum, here::here("data/derived/dat_swab_minimum.rds"))
+saveRDS(dat_swab_minimum_oa_sx, here::here("data/derived/dat_swab_minimum_oa_sx.rds"))
+saveRDS(base_ids, here::here("data/derived/base_ids.rds"))
+```
+
+## Deidentified data for Bethany and Ayisha
+
+```{r}
+saveRDS(dat_swab_minimum_deid, here::here("data/derived/deid/dat_swab_minimum_deid.rds"))
+saveRDS(dat_swab_minimum_oa_sx_deid, here::here("data/derived/deid/dat_swab_minimum_oa_sx_deid.rds"))
+saveRDS(base_ids_deid, here::here("data/derived/deid/base_ids_deid.rds"))
+```
+

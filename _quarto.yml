@@ -1,0 +1,27 @@
+project:
+  type: book
+  output-dir: reports
+  
+
+book:
+  output-file: "reports"
+  title: "Viral interference in the CASCADIA study"
+  author: "Kat Hoffman"
+  date: last-modified
+  chapters:
+    - index.qmd
+    - code/0_clean_data.qmd
+
+format:
+  html:
+    theme: cosmo
+    css: styles.scss
+    title-block-banner: true
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    code-summary: "Show code"
+    df-print: kable
+    number-sections: true
+    smooth-scroll: true
+    embed-resources: true

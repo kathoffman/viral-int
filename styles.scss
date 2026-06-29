@@ -1,0 +1,95 @@
+/*-- scss:defaults --*/
+
+$uw-purple: #4b2e83;
+$uw-gold: #b7a57a;
+$uw-light: #f8f8f8;
+$uw-gray: #555555;
+
+$link-color: $uw-purple;
+$code-color: $uw-purple;
+$body-color: #222222;
+$body-bg: white;
+
+$navbar-bg: $uw-purple;
+$navbar-fg: white;
+
+$headings-color: $uw-purple;
+$headings-font-weight: 700;
+
+/*-- scss:rules --*/
+
+body {
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+h1 {
+  color: $uw-purple;
+  border-bottom: 4px solid $uw-gold;
+  padding-bottom: .3em;
+  margin-bottom: .7em;
+}
+
+h2 {
+  color: $uw-purple;
+  border-left: 5px solid $uw-gold;
+  padding-left: .6em;
+  margin-top: 2em;
+}
+
+h3 {
+  color: $uw-purple;
+}
+
+a {
+  color: $uw-purple;
+}
+
+blockquote {
+  border-left: 4px solid $uw-gold;
+  background: #faf8f3;
+}
+
+pre {
+  border-left: 4px solid $uw-purple;
+}
+
+code {
+  color: $uw-purple;
+}
+
+.table {
+  font-size: 0.95em;
+}
+
+.table thead {
+  background: $uw-purple;
+  color: white;
+}
+
+.table-striped tbody tr:nth-child(odd) {
+  background: #f7f5fb;
+}
+
+.quarto-title-block {
+  border-bottom: 6px solid $uw-purple;
+  margin-bottom: 2rem;
+}
+
+/* UW Purple */
+.quarto-title-banner {
+  background: #4b2e83 !important;
+  color: white !important;
+}
+
+.quarto-title-banner h1,
+.quarto-title-banner .subtitle,
+.quarto-title-banner .quarto-title-meta,
+.quarto-title-banner a {
+  color: white !important;
+}
+
+.toc-active {
+  color: $uw-purple !important;
+  font-weight: bold;
+}
