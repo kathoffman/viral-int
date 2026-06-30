@@ -57,10 +57,16 @@ study_end <- as.Date("2024-03-31")
 ```
 
 
-```{r}
-dat_dem_enrl <- read_rds(here::here("data/derived/dat_dem_enrl.rds"))
+```{r eval=F}
+base_ids <- read_rds(here::here("data/derived/base_ids.rds"))
 dat_swab_minimum <- read_rds(here::here("data/derived/dat_swab_minimum.rds"))
 dat_swab_minimum_oa_sx <- read_rds(here::here("data/derived/dat_swab_minimum_oa_sx.rds"))
+```
+
+```{r eval=T}
+base_ids <- read_rds(here::here("data/derived/deid/base_ids_deid.rds"))
+dat_swab_minimum <- read_rds(here::here("data/derived/deid/dat_swab_minimum_deid.rds"))
+dat_swab_minimum_oa_sx <- read_rds(here::here("data/derived/deid/dat_swab_minimum_oa_sx_deid.rds"))
 ```
 
 
@@ -225,7 +231,7 @@ all_illness_episodes <-
   mutate(any_episode_n = row_number()) |>
   ungroup() |>
   # add in relevant demographic variables for creating tables (for now, just age)
-  left_join(dat_dem_enrl |> select(ptid, age_at_study_start)) |>
+  left_join(base_ids |> select(ptid, age, age_cat)) |>
   mutate(illness_collapsed = case_when(
     str_detect(illness, "hpiv") ~ "HPIV",
     str_detect(illness, "adv") ~ "ADV",
@@ -371,7 +377,7 @@ days_distribution |>
   filter(illness == "oa_adv_pos") |>
   filter(days_since_last_episode < 30)  |>
   group_by(ptid) |>
-  select(ptid, age_at_study_start, everything())
+  select(ptid, age, everything())
 ```
 
 ### Age at study start and total number of individual illness episodes
@@ -380,16 +386,16 @@ days_distribution |>
 all_illness_episodes |>
   # only want to count up unique illnesses, i.e. don't double count all the flus
   # filter(illness %in% unique_illlnesses_key$illness) |>
-  group_by(ptid,  age_at_study_start, illness) |>
+  group_by(ptid,  age, illness) |>
   # first, count up the number of illness episodes for each illness
   summarize(sum_specific_illness_episodes = max(illness_episode_n)) |>
   ungroup() |>
-  group_by(ptid, age_at_study_start) |>
+  group_by(ptid, age) |>
   # then, sum the number of illness episodes for each illness
   summarize(sum_all_illness_episodes = sum(sum_specific_illness_episodes)) |>
-  right_join(dat_dem_enrl |> select(ptid, age_at_study_start)) |>
+  right_join(base_ids |> select(ptid, age, age_cat)) |>
   replace_na(list(sum_all_illness_episodes = 0)) |>
-  ggplot(aes(age_at_study_start, sum_all_illness_episodes)) +
+  ggplot(aes(age, sum_all_illness_episodes)) +
   geom_jitter(height=.1, alpha=.5, size=.5) +
   theme_bw() +
   labs(x = "Age at study start (June 10, 2022)", y = "Total number of illness episodes")
@@ -587,7 +593,7 @@ primary_one_row_secondary <-
            primary_pathogen_illness_last_pos_swab_dt,
            primary_pathogen_illness_washout_end_dt,
            primary_pathogen_illness_positivity_length_days,
-           primary_pathogen_age_at_study_start,
+           primary_pathogen_age,
            primary_pathogen_illness_collapsed,
            primary_pathogen_any_episode_n,
            primary_pathogen_illness_episode_n
