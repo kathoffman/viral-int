@@ -1,0 +1,275 @@
+---
+title: "Initial_Task"
+author: " Ayisha Beauge, Bethany Akinola"
+mentors: "Caroline Andy"
+date: "`r format(Sys.time(), '%B %d, %Y')`"
+footer_message: "Intital Task 1 -  4"
+output: 
+  wcmtheme::wcm_html: 
+    toc: true
+    toc_float: true
+    code_folding: hide
+---
+
+
+```{r, warning=FALSE, message=FALSE}
+#loading-library
+
+library(tidyverse)
+library(ggplot2)
+library(here)
+```
+
+# Task 1
+
+## 
+
+```{r}
+#Reading in dataset
+
+dat_swab_minimum_oa_sx_deid <- here("data", "dat_swab_minimum_oa_sx_deid.rds") |> readRDS()
+base_ids <- here("data", "base_ids_deid.rds") |> readRDS()
+dat_swab_minimum <- here("data", "dat_swab_minimum_deid.rds") |> readRDS()
+illness_cols <- dat_swab_minimum  |> select(ends_with("_pos")) |> names()
+```
+
+```{r}
+oa_subset <- dat_swab_minimum_oa_sx_deid |>
+  select(ptid, swab_dt, all_of(illness_cols)) |>
+  pivot_longer(cols = all_of(illness_cols), names_to = "illness", values_to = "positive") |>
+  filter(positive == 1) |>
+  distinct(ptid, illness, swab_dt) |>
+  arrange(ptid, illness, swab_dt) |>
+  group_by(ptid, illness) |>
+  mutate(days_since_prev_positive = as.numeric(swab_dt - dplyr::lag(swab_dt))) |>
+  ungroup() |>
+  filter(!is.na(days_since_prev_positive))
+
+```
+
+```{r, fig.width=8, fig.height=8, warning=FALSE, message=FALSE}
+# distribution plot of time between positive swabs from the same participant of each illness
+oa_subset |>
+  ggplot(aes(days_since_prev_positive)) +
+  geom_vline(xintercept = 7, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 14, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 21, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 28, linetype = "dashed", size=.2) +
+  geom_histogram(fill = "blue", binwidth=1) +
+  facet_wrap(~illness, scale="free_y", ncol=3) +
+  theme_bw() +
+  labs(x = "Days Between Positive Swabs", y = "Count", title = " Distribution Days Between Consecutive Positive Swabs") +
+  coord_cartesian(xlim = c(0,60))
+```
+
+# Task 2
+
+```{r, fig.width=8, fig.height=9}
+ oa_subset |> 
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  ))  |>
+  ggplot(aes(days_since_prev_positive, fill = illness_collapsed)) +
+  geom_vline(xintercept = 7, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 14, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 21, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 28, linetype = "dashed", size=.2) +
+  geom_histogram(binwidth=1) +
+  facet_wrap(~illness, scale="free_y", ncol=3) +
+  theme_bw() +
+  labs(x = "Days Between Positive Swabs", y = "Count", title = " Distribution Days Between Consecutive Positive Swabs") +
+  coord_cartesian(xlim = c(0,60))
+
+```
+
+```{r}
+oa_subset_base <- oa_subset |>
+  left_join(base_ids, by = "ptid")
+```
+
+```{r, fig.width=8, fig.height=9}
+#Function for the application of task 1-2
+age_cat_function = function(data, age_category) {
+  new_oa_subset = data |> filter(age_cat == age_category)
+
+  task1 =  new_oa_subset |>
+  ggplot(aes(days_since_prev_positive)) +
+  geom_vline(xintercept = 7, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 14, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 21, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 28, linetype = "dashed", size=.2) +
+  geom_histogram(fill = "blue", binwidth=1) +
+  facet_wrap(~illness, scale="free_y", ncol=3) +
+  theme_bw() +
+  labs(x = "Days Between Positive Swabs", y = "Count", title = " Distribution Days Between Consecutive Positive Swabs", subtitle = paste0("Age:", age_category)) +
+  coord_cartesian(xlim = c(0,60))
+  
+  task2 = new_oa_subset |> 
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  ))  |>
+  ggplot(aes(days_since_prev_positive, fill = illness_collapsed)) +
+  geom_vline(xintercept = 7, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 14, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 21, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 28, linetype = "dashed", size=.2) +
+  geom_histogram(binwidth=1.7) +
+  facet_wrap(~illness, scale="free_y", ncol=3) +
+  theme_bw() +
+  labs(x = "Days Between Positive Swabs", y = "Count", title = " Distribution Days Between Consecutive Positive Swabs", subtitle = paste0("Age:", age_category)) +
+  coord_cartesian(xlim = c(0,60))
+  
+  print(task1)
+  print(task2)
+  
+}
+
+```
+
+# Task 3{.tabset}
+
+## 6 month old - 1 year old
+
+```{r, fig.width=8, fig.height=9}
+
+age_cat_function(oa_subset_base, age_category = "6 mo-1 yr")
+    
+```
+
+## 2-4 years old
+
+```{r, fig.width=8, fig.height=9}
+age_cat_function(oa_subset_base, age_category = "2-4 yr")
+
+```
+
+## 5-11 years old
+
+```{r, fig.width=8, fig.height=9}
+age_cat_function(oa_subset_base, age_category = "5-11 yr")
+
+```
+
+## 12-17 years old
+
+```{r, fig.width=8, fig.height=9}
+age_cat_function(oa_subset_base, age_category = "12-17 yr")
+
+```
+
+18-49 years old
+
+```{r, fig.width=8, fig.height=9}
+age_cat_function(oa_subset_base, age_category = "18-49 yr")
+
+```
+
+# Task 4 {.tabset}
+
+## Task4-1
+
+```{r, , fig.width=8, fig.height=9}
+dat_swab_subset <- dat_swab_minimum |>
+  select(ptid, swab_dt, all_of(illness_cols)) |>
+  pivot_longer(cols = all_of(illness_cols), names_to = "illness", values_to = "positive") |>
+  filter(positive == 1) |>
+  distinct(ptid, illness, swab_dt) |>
+  arrange(ptid, illness, swab_dt) |>
+  group_by(ptid, illness) |>
+  mutate(days_since_prev_positive = as.numeric(swab_dt - dplyr::lag(swab_dt))) |>
+  ungroup() |>
+  filter(!is.na(days_since_prev_positive))
+```
+
+```{r, fig.width=8, fig.height=9}
+dat_swab_subset |>
+  ggplot(aes(days_since_prev_positive)) +
+  geom_histogram(fill = "blue", binwidth=1) +
+  facet_wrap(~illness, scale="free_y", ncol=3) +
+  theme_bw() +
+  labs(x = "Days Between Positive Swabs", y = "Count", title = " Distribution Days Between Consecutive Positive Swabs") +
+  coord_cartesian(xlim = c(0,60))
+```
+
+## Task4-2
+
+```{r, fig.width=8, fig.height=9}
+ dat_swab_subset |> 
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  ))  |>
+  ggplot(aes(days_since_prev_positive, fill = illness_collapsed)) +
+  geom_histogram(binwidth=1) +
+  facet_wrap(~illness, scale="free_y", ncol=3) +
+  theme_bw() +
+  labs(x = "Days Between Positive Swabs", y = "Count", title = " Distribution Days Between Consecutive Positive Swabs") +
+  coord_cartesian(xlim = c(0,60))
+
+```
+
+## Task4-3
+
+```{r}
+dat_swab_subset_base <- dat_swab_subset |>
+  left_join(base_ids, by = "ptid")
+```
+
+### 6 mo-1 year old
+
+```{r, fig.width=8, fig.height=9}
+
+age_cat_function(dat_swab_subset_base, age_category = "6 mo-1 yr")
+    
+```
+
+### 2-4 years old
+
+```{r, fig.width=8, fig.height=9}
+age_cat_function(dat_swab_subset_base, age_category = "2-4 yr")
+
+```
+
+### 5-11 years old
+
+```{r, fig.width=8, fig.height=9}
+age_cat_function(dat_swab_subset_base, age_category = "5-11 yr")
+
+```
+
+### 12-17 years old
+
+```{r, fig.width=8, fig.height=9}
+age_cat_function(dat_swab_subset_base, age_category = "12-17 yr")
+
+```
+
+### 18-49 years old
+
+```{r, fig.width=8, fig.height=9}
+age_cat_function(dat_swab_subset_base, age_category = "18-49 yr")
+
+```
