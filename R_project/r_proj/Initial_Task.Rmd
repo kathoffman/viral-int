@@ -18,11 +18,17 @@ output:
 library(tidyverse)
 library(ggplot2)
 library(here)
+library(dplyr)
+library(lubridate)
+library(AMR)
+library(furrr)
+library(tibble)
+library(gt)
+
 ```
 
 # Task 1
 
-## 
 
 ```{r}
 #Reading in dataset
@@ -273,3 +279,672 @@ age_cat_function(dat_swab_subset_base, age_category = "12-17 yr")
 age_cat_function(dat_swab_subset_base, age_category = "18-49 yr")
 
 ```
+
+## Task 5
+
+
+```{r}
+### Function
+
+# Extract each illness episode for each pathogen type. A new illness episode is defined as a positive swab that is at least washout_period days after the last positive swab (if applicable).
+# Uses the AMR::get_episode function (https://msberends.github.io/AMR/reference/get_episode.html)
+
+### THIS FUNCTION CAN BE RUN ON EVERYTHING EXCEPT FOR Flu, COVID, RSV
+get_illness_episode <- function(ptid_i,
+                                illness_j, 
+                                case_free_days,
+                                washout_period){
+  # browser()
+  
+  # Extract all the positive and OA SX eligible swabs for a specific patient and illness of interest
+  positive_swabs <- 
+    dat_swab_minimum_oa_sx_deid |>
+    filter(ptid == ptid_i, .data[[illness_j]] == 1) |>
+    arrange(swab_dt) 
+  
+  # If there is at least one positive swab for that illness and ptid... define the illness episodes (otherwise, don't output anything because the participant did not have any illness episodes for that illness)
+  if (nrow(positive_swabs) >= 1){
+    
+  illness_episode_n <- 
+    # Define illness episodes using some case-free period (meaning no positive tests within a certain time frame, e.g. 2 weeks)
+    AMR::get_episode(positive_swabs$swab_dt, case_free_days = case_free_days)  
+  
+  # Create a data frame with swab dates and episode numbers
+  out <- 
+    data.frame(positive_swabs, illness_episode_n) |>  
+    # Group by participant and episode [only working with one illness and ptid at a time]
+    group_by(illness_episode_n) |>  
+  reframe(
+    illness_start_dt = min(swab_dt),  # Start date of the illness episode
+    illness_last_pos_swab_dt = max(swab_dt),  # Last positive swab date
+    illness_washout_end_dt = illness_last_pos_swab_dt + days(washout_period),  # Keep track of the illness "end" date
+    illness_positivity_length_days = difftime(illness_last_pos_swab_dt, illness_start_dt, unit="days") # compute the length of positivity for each illness episodes
+  ) |> 
+    group_by(illness_episode_n) |>
+  mutate(ptid = ptid_i, illness = illness_j) |>  # Add participant ID and illness name so we can stack all these rows together
+  select(ptid, illness, everything()) |>  # Reorganize columns
+    # keep only the first column for each illness number (all columns are constant so doesn't matter)
+  slice(1L) |>
+  ungroup() 
+  
+  return(out)
+  
+  }
+
+}
+```
+
+
+### 
+```{r}
+ptids <- dat_swab_minimum_oa_sx_deid |> distinct(ptid) |> pull(ptid)
+illness_cols <- dat_swab_minimum_oa_sx_deid |> select(ends_with("_pos")) |> names()
+ptid_illness_grid <-  expand.grid(ptid_i = ptids, illness_j = illness_cols) |>
+  mutate(illness_j = as.character(illness_j))
+
+# map across all the patients and individual illnesses to get one all the individual illness episodes
+# tictoc::tic()
+# all_illness_episodes_mapped <- future_map2_dfr(ptid_illness_grid$ptid_i, ptid_illness_grid$illness_j,
+#          ~get_illness_episode(.x, .y, case_free_days = 14, washout_period = 14))
+# tictoc::toc() # takes 132 seconds without parallelization, 25 seconds with
+
+```
+
+
+
+
+
+
+```{r}
+#all_illness_episodes_mapped_14 <- future_map2_dfr(
+#   ptid_illness_grid$ptid_i, ptid_illness_grid$illness_j,
+#   ~get_illness_episode(.x, .y, case_free_days = 14, washout_period = 14)
+# )
+# tictoc::toc()
+# 
+# tictoc::tic()
+# all_illness_episodes_mapped_21 <- future_map2_dfr(
+#   ptid_illness_grid$ptid_i, ptid_illness_grid$illness_j,
+#   ~get_illness_episode(.x, .y, case_free_days = 21, washout_period = 14)
+# )
+# tictoc::toc()
+# 
+# tictoc::tic()
+# all_illness_episodes_mapped_28 <- future_map2_dfr(
+#   ptid_illness_grid$ptid_i, ptid_illness_grid$illness_j,
+#   ~get_illness_episode(.x, .y, case_free_days = 28, washout_period = 14)
+# )
+# tictoc::toc()
+# 
+# 
+# saveRDS(all_illness_episodes_mapped_14, "all_illness_episodes_mapped_14.rds")
+# saveRDS(all_illness_episodes_mapped_21, "all_illness_episodes_mapped_21.rds")
+# saveRDS(all_illness_episodes_mapped_28, "all_illness_episodes_mapped_28.rds")
+```
+
+# Add in relevant columns after mapping
+
+```{r }
+all_illness_episodes_14 <-
+  all_illness_episodes_mapped_14 |>
+  group_by(ptid) |>
+  arrange(illness_start_dt) |>
+  mutate(any_episode_n = row_number()) |>
+  ungroup() |>
+  left_join(base_ids |> select(ptid, age, age_cat)) |>
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  )) |>
+  group_by(illness_collapsed) |>
+  mutate(episode_collapsed_n = row_number()) |>
+  ungroup() |>
+  mutate(case_free_days = 14)
+
+all_illness_episodes_21 <-
+  all_illness_episodes_mapped_21 |>
+  group_by(ptid) |>
+  arrange(illness_start_dt) |>
+  mutate(any_episode_n = row_number()) |>
+  ungroup() |>
+  left_join(base_ids |> select(ptid, age, age_cat)) |>
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  )) |>
+  group_by(illness_collapsed) |>
+  mutate(episode_collapsed_n = row_number()) |>
+  ungroup() |>
+  mutate(case_free_days = 21)
+
+all_illness_episodes_28 <-
+  all_illness_episodes_mapped_28 |>
+  group_by(ptid) |>
+  arrange(illness_start_dt) |>
+  mutate(any_episode_n = row_number()) |>
+  ungroup() |>
+  left_join(base_ids |> select(ptid, age, age_cat)) |>
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  )) |>
+  group_by(illness_collapsed) |>
+  mutate(episode_collapsed_n = row_number()) |>
+  ungroup() |>
+  mutate(case_free_days = 28)
+
+all_illness_episodes_combined <- bind_rows(
+  all_illness_episodes_14,
+  all_illness_episodes_21,
+  all_illness_episodes_28
+)
+```
+
+## Initial descriptives
+
+### Total number of illnesses inclusive of any individual illness
+
+```{r}
+all_illness_episodes |> count()
+```
+
+```{r}
+all_illness_episodes_mapped_14 |>
+  select(illness, illness_positivity_length_days) |>
+  tbl_summary( by = illness, type = all_continuous() ~ "continuous2", statistic = all_continuous() ~ c( "{median} ({p25}, {p75})", "{mean} ({sd})" ) ) |>
+  
+  add_overall()
+
+```
+
+```{r}
+all_illness_episodes_mapped_14 |>
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  )) |>
+  select(illness_collapsed, illness_positivity_length_days) |>
+  tbl_summary( by = illness_collapsed, type = all_continuous() ~ "continuous2", statistic = all_continuous() ~ c( "{median} ({p25}, {p75})", "{mean} ({sd})" ) ) |>
+  add_overall()
+
+```
+
+
+```{r}
+all_illness_episodes_mapped_28 |>
+  select(illness, illness_positivity_length_days) |>
+  tbl_summary( by = illness, type = all_continuous() ~ "continuous2", statistic = all_continuous() ~ c( "{median} ({p25}, {p75})", "{mean} ({sd})" ) ) |>
+  add_overall()
+```
+
+```{r}
+all_illness_episodes_mapped_28 |>
+  select(illness, illness_positivity_length_days) |>
+  tbl_summary( by = illness, type = all_continuous() ~ "continuous2", statistic = all_continuous() ~ c( "{median} ({p25}, {p75})", "{mean} ({sd})" ) ) |>
+  add_overall()
+```
+
+
+# Task 6
+
+## Task 6-1
+
+```{r}
+## swab before a new illness episode can start (rather than just the case-free-days rule).
+## Applies only to flu, COVID (SARS-CoV-2), and RSV.
+
+get_illness_episode_req_neg <- function(ptid_i, illness_j, case_free_days, washout_period){
+  
+  # Positive, OA-symptomatic-eligible swabs for this patient/pathogen -- drives initial episode timing
+  positive_oa_elig_swabs <- 
+    dat_swab_minimum_oa_sx_deid |>
+    filter(ptid == ptid_i, .data[[illness_j]] == 1) |>
+    arrange(swab_dt)
+  
+  # Negative, NON-symptomatic-eligible swabs -- used to confirm true clearance between episodes
+  negative_asymp_swabs <- 
+    dat_swab_minimum |>
+    filter(ptid == ptid_i, .data[[illness_j]] == 0, oa_elig_sx != 1) |>
+    arrange(swab_dt)
+  
+  if (nrow(positive_oa_elig_swabs) >= 1){
+    
+    # Initial episode assignment using the standard case-free-days rule
+    illness_episode_n <- AMR::get_episode(positive_oa_elig_swabs$swab_dt, case_free_days = case_free_days)
+    
+    pos_with_ep <- data.frame(positive_oa_elig_swabs, illness_episode_n)
+    
+    # Episode start/end boundaries from the initial AMR assignment
+    ep_bounds <- 
+      pos_with_ep |>
+      group_by(illness_episode_n) |>
+      summarise(ep_start = min(swab_dt),
+                ep_last_pos = max(swab_dt), .groups = "drop") |>
+      arrange(illness_episode_n)
+    
+    # Merge consecutive AMR-episodes if no negative asymptomatic swab was observed
+    # between them (i.e. we can't confirm the participant actually cleared the virus)
+    if (nrow(ep_bounds) > 1) {
+      new_ep <- integer(nrow(ep_bounds))
+      new_ep[1] <- 1
+      current_last_pos <- ep_bounds$ep_last_pos[1]
+      
+      for (k in 2:nrow(ep_bounds)) {
+        next_start <- ep_bounds$ep_start[k]
+        has_neg <- any(
+          negative_asymp_swabs$swab_dt > current_last_pos &
+          negative_asymp_swabs$swab_dt < next_start
+        )
+        if (!has_neg) {
+          new_ep[k] <- new_ep[k - 1]          # no negative swab in between -> merge into previous episode
+        } else {
+          new_ep[k] <- new_ep[k - 1] + 1      # negative swab confirmed clearance -> genuinely new episode
+        }
+        current_last_pos <- ep_bounds$ep_last_pos[k]  # always advance to the latest positive swab date seen so far
+      }
+      
+      ep_map <- data.frame(illness_episode_n = ep_bounds$illness_episode_n, new_ep = new_ep)
+      pos_with_ep <- pos_with_ep |>
+        left_join(ep_map, by = "illness_episode_n") |>
+        mutate(illness_episode_n = new_ep) |>
+        select(-new_ep)
+    }
+    
+    # Collapse to one row per (merged) episode -- same structure as get_illness_episode()
+    out <- 
+      pos_with_ep |>
+      group_by(illness_episode_n) |>
+      reframe(
+        illness_start_dt = min(swab_dt),
+        illness_last_pos_swab_dt = max(swab_dt),
+        illness_washout_end_dt = illness_last_pos_swab_dt + days(washout_period),
+        illness_positivity_length_days = difftime(illness_last_pos_swab_dt, illness_start_dt, unit = "days")
+      ) |>
+      group_by(illness_episode_n) |>
+      mutate(ptid = ptid_i, illness = illness_j) |>
+      select(ptid, illness, everything()) |>
+      slice(1L) |>
+      ungroup()
+    
+    return(out)
+  }
+}
+```
+## Task 6-2
+
+```{r}
+
+ptids <- dat_swab_minimum_oa_sx_deid |> distinct(ptid) |> pull(ptid)
+illness_cols <- dat_swab_minimum_oa_sx_deid |> select(ends_with("_pos")) |> names()
+
+illness_cols_flu   <- illness_cols[str_detect(illness_cols, "flu")]
+illness_cols_covid <- illness_cols[str_detect(illness_cols, "sars")]
+illness_cols_rsv   <- illness_cols[str_detect(illness_cols, "rsv")]
+
+pathogen_illness_cols <- list(
+  flu   = illness_cols_flu,
+  covid = illness_cols_covid,
+  rsv   = illness_cols_rsv
+)
+```
+
+## Task 6-3
+
+```{r}
+run_req_neg_for_pathogen <- function(pathogen_name, illness_cols_i){
+  
+  ptid_illness_grid_i <- expand.grid(ptid_i = ptids, illness_j = illness_cols_i) |>
+    mutate(illness_j = as.character(illness_j))
+  
+  tictoc::tic()
+  out <- future_map2_dfr(
+    ptid_illness_grid_i$ptid_i, ptid_illness_grid_i$illness_j,
+    ~get_illness_episode_req_neg(.x, .y, case_free_days = 14, washout_period = 14)
+  )
+  tictoc::toc()
+  
+  saveRDS(out, here("data", paste0("all_illness_episodes_req_neg_", pathogen_name, ".rds")))
+  
+  return(out)
+}
+
+all_illness_episodes_req_neg_flu   <- run_req_neg_for_pathogen("flu",   pathogen_illness_cols$flu)
+all_illness_episodes_req_neg_covid <- run_req_neg_for_pathogen("covid", pathogen_illness_cols$covid)
+all_illness_episodes_req_neg_rsv   <- run_req_neg_for_pathogen("rsv",   pathogen_illness_cols$rsv)
+```
+# Task 7
+
+```{r}
+
+
+
+add_episode_derived_cols <- function(mapped_df){
+  mapped_df |>
+    group_by(ptid) |>
+    arrange(illness_start_dt) |>
+    mutate(any_episode_n = row_number()) |>
+    ungroup() |>
+    left_join(base_ids |> select(ptid, age, age_cat)) |>
+    mutate(illness_collapsed = case_when(
+      str_detect(illness, "hpiv") ~ "HPIV",
+      str_detect(illness, "adv") ~ "ADV",
+      str_detect(illness, "ev") ~ "EV",
+      str_detect(illness, "flu") ~ "FLU",
+      str_detect(illness, "hcov") ~ "HCOV",
+      str_detect(illness, "hmpv") ~ "HMPV",
+      str_detect(illness, "rhino") ~ "RV",
+      str_detect(illness, "rsv") ~ "RSV",
+      str_detect(illness, "sars") ~ "SC2"
+    )) |>
+    group_by(illness_collapsed) |>
+    mutate(episode_collapsed_n = row_number()) |>
+    ungroup()
+}
+```
+
+## Task 7-2
+
+```{r}
+
+get_illness_episode_incl_asx <- function(ptid_i, illness_j, case_free_days, washout_period){
+  
+  positive_swabs <- 
+    dat_swab_minimum |>
+    filter(ptid == ptid_i, .data[[illness_j]] == 1) |>
+    arrange(swab_dt)
+  
+  if (nrow(positive_swabs) >= 1){
+    
+    illness_episode_n <- AMR::get_episode(positive_swabs$swab_dt, case_free_days = case_free_days)
+    
+    out <- 
+      data.frame(positive_swabs, illness_episode_n) |>
+      group_by(illness_episode_n) |>
+      reframe(
+        illness_start_dt = min(swab_dt),
+        illness_last_pos_swab_dt = max(swab_dt),
+        illness_washout_end_dt = illness_last_pos_swab_dt + days(washout_period),
+        illness_positivity_length_days = difftime(illness_last_pos_swab_dt, illness_start_dt, unit = "days")
+      ) |>
+      group_by(illness_episode_n) |>
+      mutate(ptid = ptid_i, illness = illness_j) |>
+      select(ptid, illness, everything()) |>
+      slice(1L) |>
+      ungroup()
+    
+    return(out)
+  }
+}
+```
+
+## Task 7-3
+
+```{r}
+
+
+illness_cols_incl_asx <- c(illness_cols_flu, illness_cols_covid, illness_cols_rsv)
+illness_cols_sx_only  <- illness_cols[!illness_cols %in% illness_cols_incl_asx]
+
+ptid_illness_grid_incl_asx <- expand.grid(ptid_i = ptids, illness_j = illness_cols_incl_asx) |>
+  mutate(illness_j = as.character(illness_j))
+
+tictoc::tic()
+all_illness_episodes_mapped_incl_asx_flu_covid_rsv <- future_map2_dfr(
+  ptid_illness_grid_incl_asx$ptid_i, ptid_illness_grid_incl_asx$illness_j,
+  ~get_illness_episode_incl_asx(.x, .y, case_free_days = 14, washout_period = 14)
+)
+tictoc::toc()
+```
+## Task 7-4
+
+```{r}
+
+all_illness_episodes_mapped_incl_asx <- bind_rows(
+  all_illness_episodes_mapped_14 |> filter(illness %in% illness_cols_sx_only),
+  all_illness_episodes_mapped_incl_asx_flu_covid_rsv
+)
+
+saveRDS(all_illness_episodes_mapped_incl_asx, here("data",  "all_illness_episodes_mapped_incl_asx.rds"))
+
+all_illness_episodes_incl_asx <- add_episode_derived_cols(all_illness_episodes_mapped_incl_asx)
+```
+## Task 7-5
+
+```{r}
+build_primary_one_row_secondary_each_col <- function(all_illness_episodes_input){
+  
+  all_illness_episodes <<- all_illness_episodes_input
+  
+  secondary_tmp <- future_map2_dfr(
+    all_illness_episodes$ptid,
+    all_illness_episodes$any_episode_n,
+    extract_secondary_infections
+  )
+  
+  all_secondary_infections_out <-
+    secondary_tmp |>
+    mutate(days_7 = 7, days_14 = 14, days_30 = 30, days_60 = 60, days_90 = 90, days_180 = 180,
+           across(
+             days_7:days_180,
+             ~ case_when(
+               days_primary_to_secondary_pathogen <= .x & codetection == FALSE ~ TRUE,
+               TRUE ~ FALSE
+             ),
+             .names = "secondary_pathogen_in_{.col}"
+           )
+    ) |>
+    select(-(days_7:days_180)) |>
+    replace_na(list(codetection = FALSE)) |>
+    mutate(across(
+      starts_with("secondary_pathogen_in_days_"),
+      ~ if_else(.x, secondary_pathogen_illness_collapsed, NA_character_),
+      .names = "{.col}_illness"
+    )) |>
+    arrange(ptid, primary_pathogen_illness_collapsed, primary_pathogen_illness_start_dt)
+  
+  primary_one_row_secondary_out <-
+    all_secondary_infections_out |>
+    group_by(ptid,
+             primary_pathogen_illness,
+             primary_pathogen_illness_start_dt,
+             primary_pathogen_illness_last_pos_swab_dt,
+             primary_pathogen_illness_washout_end_dt,
+             primary_pathogen_illness_positivity_length_days,
+             primary_pathogen_age,
+             primary_pathogen_illness_collapsed,
+             primary_pathogen_any_episode_n,
+             primary_pathogen_illness_episode_n
+    ) |>
+    summarize(
+      secondary_pathogen_in_days_7_sum = sum(secondary_pathogen_in_days_7),
+      secondary_pathogen_in_days_7_illness = paste(na.omit(secondary_pathogen_in_days_7_illness), collapse = ", "),
+      secondary_pathogen_in_days_14_sum = sum(secondary_pathogen_in_days_14),
+      secondary_pathogen_in_days_14_illness = paste(na.omit(secondary_pathogen_in_days_14_illness), collapse = ", "),
+      secondary_pathogen_in_days_30_sum = sum(secondary_pathogen_in_days_30),
+      secondary_pathogen_in_days_30_illness = paste(na.omit(secondary_pathogen_in_days_30_illness), collapse = ", "),
+      secondary_pathogen_in_days_60_sum = sum(secondary_pathogen_in_days_60),
+      secondary_pathogen_in_days_60_illness = paste(na.omit(secondary_pathogen_in_days_60_illness), collapse = ", "),
+      secondary_pathogen_in_days_90_sum = sum(secondary_pathogen_in_days_90),
+      secondary_pathogen_in_days_90_illness = paste(na.omit(secondary_pathogen_in_days_90_illness), collapse = ", "),
+      secondary_pathogen_in_days_180_sum = sum(secondary_pathogen_in_days_180),
+      secondary_pathogen_in_days_180_illness = paste(na.omit(secondary_pathogen_in_days_180_illness), collapse = ", "),
+      .groups = "drop"
+    )
+  
+  primary_one_row_secondary_each_col_out <-
+    all_secondary_infections_out |>
+    filter(codetection == F) |>
+    pivot_longer(
+      cols = matches("^secondary_pathogen_in_days_\\d+_illness$"),
+      names_to = c("window"),
+      names_pattern = "secondary_pathogen_in_(days_\\d+)_illness",
+      values_to = "pathogen"
+    ) |>
+    filter(!is.na(pathogen)) |>
+    mutate(value = 1) |>
+    pivot_wider(
+      id_cols = c(ptid, starts_with("primary_")),
+      names_from = c(window, pathogen),
+      names_sep = "_",
+      names_prefix = "secondary_pathogen_illness_",
+      values_from = value,
+      values_fn = max,
+      values_fill = 0
+    ) |>
+    right_join(primary_one_row_secondary_out |> select(ptid, starts_with("primary_"))) |>
+    mutate(across(starts_with("secondary_pathogen_illness"), ~ replace_na(., 0))) |>
+    arrange(ptid, primary_pathogen_illness_start_dt) |>
+    mutate(secondary_pathogen_illness_days_7_N   = rowSums(across(starts_with("secondary_pathogen_illness_days_7_"))),
+           secondary_pathogen_illness_days_14_N  = rowSums(across(starts_with("secondary_pathogen_illness_days_14_"))),
+           secondary_pathogen_illness_days_30_N  = rowSums(across(starts_with("secondary_pathogen_illness_days_30_"))),
+           secondary_pathogen_illness_days_60_N  = rowSums(across(starts_with("secondary_pathogen_illness_days_60_"))),
+           secondary_pathogen_illness_days_90_N  = rowSums(across(starts_with("secondary_pathogen_illness_days_90_"))),
+           secondary_pathogen_illness_days_180_N = rowSums(across(starts_with("secondary_pathogen_illness_days_180_")))
+    )
+  
+  return(primary_one_row_secondary_each_col_out)
+}
+```
+
+## Task 7-6
+
+```{r}
+#asymptomatic-inclusive primary_one_row_secondary_each_col
+
+primary_one_row_secondary_each_col_incl_asx <- build_primary_one_row_secondary_each_col(all_illness_episodes_incl_asx)
+
+saveRDS(primary_one_row_secondary_each_col_incl_asx,
+        here("data", "primary_one_row_secondary_each_col_incl_asx.rds"))
+```
+# Task 8
+```{r}
+
+
+get_illness_episode_req_neg_incl_asx <- function(ptid_i, illness_j, case_free_days, washout_period){
+  
+  positive_swabs <- 
+    dat_swab_minimum |>
+    filter(ptid == ptid_i, .data[[illness_j]] == 1) |>
+    arrange(swab_dt)
+  
+  negative_swabs <- 
+    dat_swab_minimum |>
+    filter(ptid == ptid_i, .data[[illness_j]] == 0) |>
+    arrange(swab_dt)
+  
+  if (nrow(positive_swabs) >= 1){
+    
+    illness_episode_n <- AMR::get_episode(positive_swabs$swab_dt, case_free_days = case_free_days)
+    
+    pos_with_ep <- data.frame(positive_swabs, illness_episode_n)
+    
+    ep_bounds <- 
+      pos_with_ep |>
+      group_by(illness_episode_n) |>
+      summarise(ep_start = min(swab_dt), ep_last_pos = max(swab_dt), .groups = "drop") |>
+      arrange(illness_episode_n)
+    
+    if (nrow(ep_bounds) > 1) {
+      new_ep <- integer(nrow(ep_bounds))
+      new_ep[1] <- 1
+      current_last_pos <- ep_bounds$ep_last_pos[1]
+      
+      for (k in 2:nrow(ep_bounds)) {
+        next_start <- ep_bounds$ep_start[k]
+        has_neg <- any(
+          negative_swabs$swab_dt > current_last_pos &
+          negative_swabs$swab_dt < next_start
+        )
+        if (!has_neg) {
+          new_ep[k] <- new_ep[k - 1]
+        } else {
+          new_ep[k] <- new_ep[k - 1] + 1
+        }
+        current_last_pos <- ep_bounds$ep_last_pos[k]
+      }
+      
+      ep_map <- data.frame(illness_episode_n = ep_bounds$illness_episode_n, new_ep = new_ep)
+      pos_with_ep <- pos_with_ep |>
+        left_join(ep_map, by = "illness_episode_n") |>
+        mutate(illness_episode_n = new_ep) |>
+        select(-new_ep)
+    }
+    
+    out <- 
+      pos_with_ep |>
+      group_by(illness_episode_n) |>
+      reframe(
+        illness_start_dt = min(swab_dt),
+        illness_last_pos_swab_dt = max(swab_dt),
+        illness_washout_end_dt = illness_last_pos_swab_dt + days(washout_period),
+        illness_positivity_length_days = difftime(illness_last_pos_swab_dt, illness_start_dt, unit = "days")
+      ) |>
+      group_by(illness_episode_n) |>
+      mutate(ptid = ptid_i, illness = illness_j) |>
+      select(ptid, illness, everything()) |>
+      slice(1L) |>
+      ungroup()
+    
+    return(out)
+  }
+}
+```
+
+## Task 8-2
+
+```{r}
+
+run_req_neg_incl_asx_for_pathogen <- function(pathogen_name, illness_cols_i){
+  
+  ptid_illness_grid_i <- expand.grid(ptid_i = ptids, illness_j = illness_cols_i) |>
+    mutate(illness_j = as.character(illness_j))
+  
+  tictoc::tic()
+  out <- future_map2_dfr(
+    ptid_illness_grid_i$ptid_i, ptid_illness_grid_i$illness_j,
+    ~get_illness_episode_req_neg_incl_asx(.x, .y, case_free_days = 14, washout_period = 14)
+  )
+  tictoc::toc()
+  
+  saveRDS(out, here("data", paste0("all_illness_episodes_req_neg_incl_asx_", pathogen_name, ".rds")))
+  
+  return(out)
+}
+
+all_illness_episodes_req_neg_incl_asx_flu   <- run_req_neg_incl_asx_for_pathogen("flu",   illness_cols_flu)
+all_illness_episodes_req_neg_incl_asx_covid <- run_req_neg_incl_asx_for_pathogen("covid", illness_cols_covid)
+all_illness_episodes_req_neg_incl_asx_rsv   <- run_req_neg_incl_asx_for_pathogen("rsv",   illness_cols_rsv)
+```
+
+```{r}
+
+```
+
