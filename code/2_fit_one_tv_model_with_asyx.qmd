@@ -12,15 +12,13 @@ editor: visual
 
 ## Method
 
-$$ h(t \mid X_1, \dots, X_p, A(t), Z_{1, 1}(t), \dots, Z_{j, k}(t)) $$
-$$= h_0(t)\exp\left(\beta_1 X_1 + \cdots + \beta_p X_p + A(t) + Z_{1,1}(t) \cdots + Z_{J,K}(t) \right)$$
+$$ h(t \mid X_1, \dots, X_p, A(t), Z_{1, 1}(t), \dots, Z_{j, k}(t)) $$ $$= h_0(t)\exp\left(\beta_1 X_1 + \cdots + \beta_p X_p + A(t) + Z_{1,1}(t) \cdots + Z_{J,K}(t) \right)$$
 
 - $h_0(t)$ is the baseline hazard at time $t$
 - $h(t \mid \cdot)$ is the hazard for an outcome of interest at time $t$
 - $X_1 \dots X_p$ are fixed covariates (defined at study start, June 6, 2022)
 - $A(t)$ is the participation age at time $t$ (we've categorized this, but for simplification call it $A$)
 - $Z_{j, k}(t)$ is the indicator of a viral infection of type $j$ (e.g. $j=1=$Flu) within $k$ category of days (1-7, 8-14, 15-30, 31-60, 61-90, 91-180)
-
 
 ## Settings and libraries
 
@@ -112,7 +110,7 @@ var_hh_children <- dat_hh |>
 
 #### Data clean enrolment times
 
-First, create the enrollment times. We will filter out rows before enrollment. 
+First, create the enrollment times. We will filter out rows before enrollment.
 
 ```{r}
 study_start_date <- min(dat_dem_enrl$enrolled_date)
@@ -159,6 +157,7 @@ write_rds(base_ids, here::here("data/derived/flat_files/base_ids.rds"))
 ```
 
 #### Outcome/exposure Labels
+
 ```{r}
 outcome_labs <- data.frame(
   outcome_pathogen = c("oa_adv_pos",
@@ -197,7 +196,6 @@ outcome_labs <- data.frame(
 
 
 ```
-
 
 ## Build a function to make the time-varying dataset for any exposure + outcome pathogen pair.
 
@@ -450,7 +448,7 @@ make_tv_data_reinfection <- function(outcome_pathogen, exposure_pathogens) {
 }
 ```
 
-## Function to run time-varying Cox model and export cox fit 
+## Function to run time-varying Cox model and export cox fit
 
 ### For first infection
 
@@ -580,7 +578,6 @@ results_tv_cox_reinfection <- map(as.list(all_pathogens), ~run_tv_model_reinfect
 names(results_tv_cox_reinfection) <- all_pathogens
 ```
 
-
 ## Functions to run Lasso
 
 ### LASSO for first infection
@@ -676,7 +673,6 @@ run_tv_model_lasso <-  function(outcome_pathogen, age_strata){
   
 }
 ```
-
 
 ## Run all lasso results
 
@@ -918,7 +914,6 @@ coef_df_18_49yr <- map2_dfr(
 )
 ```
 
-
 ```{r fig.height=20, eval=F}
 # Lasso coefficient forest plot
 p <- coef_df |>
@@ -970,7 +965,6 @@ outcome_labels <-
   select(outcome, outcome_label
          )
 ```
-
 
 ## Make heatmap dataframe for plotting
 
@@ -1237,6 +1231,7 @@ ggplot(
 ```
 
 ### 2-4 yr
+
 ```{r, eval=F}
 heat_df_2_4yr <- coef_df_2_4yr |>
   mutate(
@@ -1362,6 +1357,7 @@ ggplot(
 ```
 
 ### 5-11 yr
+
 ```{r, eval=F}
 heat_df_5_11yr <- coef_df_5_11yr |>
   mutate(
@@ -1487,8 +1483,8 @@ aes(
   ) 
 ```
 
-
 ### 12-17 yr
+
 ```{r, eval=F}
 heat_df_12_17yr <- coef_df_12_17yr |>
   mutate(
@@ -1614,8 +1610,8 @@ aes(
   ) 
 ```
 
-
 ### 18-49 yr
+
 ```{r, eval=F}
 heat_df_18_49yr <- coef_df_18_49yr |>
   mutate(
@@ -1855,7 +1851,6 @@ coef_df_first_infection <- map2_dfr(
   mutate(hazard_ratio = estimate)
 ```
 
-
 #### Reinfection
 
 ```{r}
@@ -2016,7 +2011,6 @@ heat_df_reinfection <- coef_df_reinfection |>
 
 ```
 
-
 ```{r fig.height = 6}
 
   heat_df_first_infection |>
@@ -2084,9 +2078,6 @@ ggplot(
     )
   ) 
 ```
-
-
-
 
 ### Function to make forest plots for Cox time-varying models
 
@@ -2178,6 +2169,7 @@ plot_results_tv_cox <- function(cox_fit, outcome_name){
 ```
 
 ### Forest plots for first infection (Cox model)
+
 ```{r fig.height=8, results="asis"}
 plots_tv_cox_first_infection <- imap(results_tv_cox_first_infection, plot_results_tv_cox)
 
@@ -2237,6 +2229,7 @@ plot_results_baseline_cox <- function(cox_fit, outcome_name){
 ```
 
 ### Forest plots for BASELINE VARS first infection (Cox model)
+
 ```{r fig.height=8, results="asis"}
 plots_baseline_first_infection <- imap(results_tv_cox_first_infection, plot_results_baseline_cox)
 
@@ -2347,8 +2340,6 @@ for(i in seq_along(tbl_list)) {
   cat("\n\n")
 }
 ```
-
-
 
 ```{r}
 pos <- position_dodge(width = .8)
@@ -2463,7 +2454,6 @@ p <- dat_forest |>
 
 p
 ```
-
 
 ```{r fig.height=6, fig.width=6}
 p <- dat_forest |>
@@ -2786,8 +2776,6 @@ base_ids |>
   color_by_pct()
 ```
 
-
-
 ```{r}
 # `percent = "row"` is the key addition — default is COLUMN %,
 # so without it the colored numbers wouldn't be row percentages.
@@ -2827,6 +2815,3 @@ for (sc in stat_cols) {
 }
 gt_tbl
 ```
-
-
-
