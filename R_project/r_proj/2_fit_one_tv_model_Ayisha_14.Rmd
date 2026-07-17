@@ -64,7 +64,7 @@ conflicts_prefer(ggplot2::geom_errorbarh)
 #### Load previous datasets
 
 ```{r}
-primary_one_row_secondary_each_col <- read_rds( here::here("data/derived/primary_one_row_secondary_each_col.rds"))
+primary_one_row_secondary_each_col <- read_rds( here::here("data/primary_one_row_secondary_each_col_14.rds"))
 
 all_pathogens <- unique(primary_one_row_secondary_each_col$primary_pathogen_illness_collapsed)
 

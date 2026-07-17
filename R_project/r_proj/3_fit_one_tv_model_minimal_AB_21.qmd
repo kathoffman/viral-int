@@ -1,0 +1,1268 @@
+---
+title: "Time-varying Cox PH"
+format:
+  html:
+    code-fold: true
+    code-summary: "Show code"
+    df_print: kable
+    toc: true
+    toc-depth: 3
+editor: visual
+---
+
+## Method
+
+$$ h(t \mid X_1, \dots, X_p, A(t), Z_{1, 1}(t), \dots, Z_{j, k}(t)) $$ $$= h_0(t)\exp\left(\beta_1 X_1 + \cdots + \beta_p X_p + A(t) + Z_{1,1}(t) \cdots + Z_{J,K}(t) \right)$$
+
+- $h_0(t)$ is the baseline hazard at time $t$
+- $h(t \mid \cdot)$ is the hazard for an outcome of interest at time $t$
+- $X_1 \dots X_p$ are fixed covariates (defined at study start, June 6, 2022)
+- $A(t)$ is the participation age at time $t$ (we've categorized this, but for simplification call it $A$)
+- $Z_{j, k}(t)$ is the indicator of a viral infection of type $j$ (e.g. $j=1=$Flu) within $k$ category of days (1-7, 8-14, 15-30, 31-60, 61-90, 91-180)
+
+## Settings and libraries
+
+```{r}
+knitr::opts_chunk$set(echo = T, warning=F, message=F)
+```
+
+```{r message=F, warning=F}
+pacman::p_load(tidyverse,
+               lubridate,
+               data.table,
+               RCurl, 
+               conflicted, # Handles naming conflicts between packages
+               waldo, 
+               arsenal,  # Useful for testing, comparison, and data wrangling
+               survival, 
+               survminer, # Used for survival analysis and plotting
+               janitor, 
+               GGally,     # Used for data cleaning and visualization
+               # tidylog,
+               sas7bdat, # Log transformations and SAS file support
+               gt,
+               gtsummary, # Used for summarizing data and creating tables
+               furrr,  
+               glmnet,
+               tictoc,
+               future,            # Parallelization
+               ggstance, # position_dodgev
+               gee, broom)          # Generalized estimating equations and tidying model results
+
+set.seed(7)
+
+plan(multisession)
+
+# Resolving conflicts by prioritizing `tidylog` functions for logging transformations
+conflict_prefer_all("tidylog")
+
+# Ensure that the `dplyr::filter` function is preferred in case of conflicts
+conflicts_prefer(dplyr::filter)
+conflicts_prefer(ggplot2::geom_errorbarh)
+```
+
+#### Load previously created datasets
+
+```{r}
+# Bethany / Ayisha, change this to your datasets you made
+primary_one_row_secondary_each_col <- read_rds( here::here("data/derived/deid/primary_one_row_secondary_each_col_test_.rds")) 
+
+all_pathogens <- unique(primary_one_row_secondary_each_col$primary_pathogen_illness_collapsed)
+
+  ### ADDING enrolled_date IN FOR BETHANY AND AYISHA SINCE THEY DON'T HAVE AN ENROLLED DATE IN THEIR BASE_IDS DATASET
+dat_enroll_date <- read_rds(here::here("data/derived/deid/dat_swab_minimum_deid.rds")) |>
+  group_by(ptid) |>
+  filter(swab_dt == min(swab_dt, na.rm=T)) |>
+  select(ptid, enrolled_date = swab_dt)  |>
+  distinct(ptid, .keep_all = T)
+
+base_ids <- read_rds(here::here("data/derived/deid/base_ids_deid.rds")) |>
+  left_join(dat_enroll_date)
+
+```
+
+#### Data clean enrollment times
+
+First, create the enrollment times. We will filter out rows before enrollment.
+
+```{r}
+
+first_blood_draw_dt <- as.Date("2022-06-10")
+interval_days <- 14
+study_start_date <- min(dat_enroll_date$enrolled_date) 
+study_end_date <- as.Date("2024-03-31") 
+
+```
+
+#### Outcome/exposure Labels
+
+```{r}
+outcome_labs <- data.frame(
+  outcome_pathogen = c("oa_adv_pos",
+                       "oa_rsv_pos",
+                       "oa_ev_pos",
+                       "oa_flu_a_h1_pos",
+                       "oa_flu_a_h3_pos",
+                       "oa_flu_a_pos",
+                       "oa_flu_pos",
+                       "oa_hcov_pos",
+                       "oa_hmpv_pos",
+                       "oa_hpiv_pos",
+                       "oa_rhinovirus_pos",
+                       "oa_sars_cov_2_pos"
+                       
+                       ),
+  outcome_pathogen_label = c("Adenovirus",
+                           "RSV",
+                           "Enterovirus",
+                           "Influenza A (H1)",
+                           "Influenza A (H3)",
+                           "Influenza A",
+                           "Influenza A or B",
+                           "HCoV",
+                           "HMPV",
+                           "HPIV",
+                           "Rhinovirus",
+                           "SARS-CoV-2"
+                           )
+  
+)
+
+
+```
+
+## Build a function to make the time-varying dataset for any exposure + outcome pathogen pair.
+
+```{r}
+make_intermediate_tv_data <- function(exposure_pathogen, days_to_positive){
+  
+  # create a dataset that has the times when participants turn positive, time when they stop being positive within 7, 14, etc. days
+  dat_for_tv_exposure_pathogen_tmp <- 
+    # again using the primary dataset
+    primary_one_row_secondary_each_col |>
+    # keep only the exposure pathogen of interest 
+    filter(primary_pathogen_illness_collapsed == exposure_pathogen) |>
+    # now we only need the time that exposure illness epsiode began began
+    select(ptid, 
+           primary_pathogen_illness_start_dt) |>
+    # ### not used right now ### remove later "primary" infections of the same type -- we would only want those to be considered as the outcome when the outcome is sars-cov-2?????
+    #group_by(ptid) |>
+   # filter(primary_pathogen_illness_start_dt == min(primary_pathogen_illness_start_dt))
+    # compute time since positivity
+    mutate(time_start_positive = as.numeric(primary_pathogen_illness_start_dt - study_start_date),
+           time_end_since_positive = time_start_positive + days_to_positive
+           ) 
+  
+  # now, take that temporary data set with times and turn it into a long-form time-varying dataset that can be used for tmerge
+  # do each day time frame (7, 14, etc.) separately
+  dat_for_tv_exposure_pathogen <-
+    dat_for_tv_exposure_pathogen_tmp |>
+    select(ptid, 
+           time_start_positive,
+           time_end_since_positive) |>
+    pivot_longer(cols = c(time_start_positive,
+                          time_end_since_positive
+                        ),
+                 names_to = "start_or_end",
+                 values_to = "time"
+                   ) |>
+    mutate(tmp_disease_status = 
+             case_when(start_or_end == "time_start_positive" ~ 1,
+                       start_or_end == "time_end_since_positive" ~ 0,
+                       TRUE ~ 0)) |>
+    select(ptid, time, tmp_disease_status)
+  
+  
+  # Augment data so that exposure at time zero is included
+dat_for_tv_exposure_pathogen_aug <- dat_for_tv_exposure_pathogen |>
+  # get one row per ptid
+  distinct(ptid) |>
+  mutate(
+    time = 0,
+    tmp_disease_status = 0
+  ) |>
+  bind_rows(dat_for_tv_exposure_pathogen) |>
+  arrange(ptid, time)
+
+  
+  return(dat_for_tv_exposure_pathogen_aug)
+  
+  }
+
+```
+
+## Function to make 2nd stage TV data for any outcome and exposure pathogen sets
+
+### For first infection
+
+```{r}
+
+make_tv_data <- function(outcome_pathogen,
+                         exposure_pathogens) {
+
+  # We use the "primary infection" descriptive dataset to determine outcomes (which are secondary infections, but they will all be in our primary infection dataset)
+  dat_outcome_time_tmp <- 
+    primary_one_row_secondary_each_col |>
+    # only keep ptids that are in the base id cohort dataset
+    filter(ptid %in% base_ids$ptid) |>
+    # keep only the pathogen of interest, e.g. sars-cov-2
+    filter(primary_pathogen_illness_collapsed == outcome_pathogen) |>
+    group_by(ptid) |>
+    arrange(primary_pathogen_illness_start_dt) |>
+    slice(1)
+  
+  dat_outcome_time <-
+    dat_outcome_time_tmp |>
+    # compute the time of the outcome relative to the study start date, since we are working on the calendar time scale
+    mutate(time_of_secondary_infection = as.numeric(primary_pathogen_illness_start_dt - study_start_date)) |>
+    select(ptid, time_of_secondary_infection, secondary_infection_illness_type = primary_pathogen_illness_collapsed) |>
+    ungroup() |>
+    # everyone in this dataset has a infection event (we will add back in the rest of the cohort later)
+    mutate(event_secondary_infection = 1)
+  
+  dat_for_tmerge_base <-
+    base_ids |>
+    # add in the outcomes for those who have them
+    left_join(dat_outcome_time) |>
+    # their final followup time is the minimum time between censoring and (if applicable) time of infection
+    mutate(total_followup_time = pmin(censoring_time,
+                                      time_of_secondary_infection,
+                                      na.rm=T),
+           # if time of infection is less than the censoring time, event is 1. if censoring time less than infection time (or infection time is missing), event is 0.
+           event_secondary_infection = case_when(
+             censoring_time < time_of_secondary_infection ~ 0,
+             event_secondary_infection == 1 ~ 1,
+             TRUE ~ 0                   
+           )
+    )
+  
+  # Create the base dataset for subsequently using with tmerge
+  dat_tmerge_base <-
+    tmerge(dat_for_tmerge_base,
+           dat_for_tmerge_base,
+           id = ptid,
+           status = event(total_followup_time,
+                          event_secondary_infection))
+  
+  # check the enrollment date (so that we can correctly left truncate individuals pre-enrollment)
+  dat_for_tv_enrollment <- 
+    base_ids |>
+    select(ptid, enrolled_date) |>
+    mutate(enrolled = 1) |>
+    mutate(time_start_enroll = as.numeric(enrolled_date - study_start_date))
+  
+  # check the enrollment date (so that we can correctly left truncate individuals pre-enrollment)
+  dat_for_tv_enrollment_180_days <- 
+    base_ids |>
+    select(ptid, enrolled_date) |>
+    mutate(enrolled_date_180_days = enrolled_date + days(180),
+           enrolled_180_days = 1) |>
+    mutate(time_start_enroll_180_days = as.numeric(enrolled_date_180_days - study_start_date))
+  
+  # create a time-varying enrollment variable that is NA before they're enrolled and 1 once they are enrolled.
+  dat_tmerge_enrollment_tmp <-
+    tmerge(dat_tmerge_base,
+           dat_for_tv_enrollment,
+           id = ptid,
+           enrollment = tdc(time_start_enroll, enrolled)
+           )
+  
+  dat_tmerge_enrollment <-
+    tmerge(dat_tmerge_enrollment_tmp,
+           dat_for_tv_enrollment_180_days,
+           id = ptid,
+           enrollment_180_days = tdc(time_start_enroll_180_days, enrolled_180_days))
+  
+  # initiate the first tmerge data frame to be looped over
+  dat_current <- dat_tmerge_enrollment
+  windows <- c(7, 14, 30, 60, 90, 180)
+
+  for (path in exposure_pathogens) {
+    path_tag <- tolower(path)
+    for (d in windows) {
+      tv_data <- make_intermediate_tv_data(path, days_to_positive = d)
+      col_name <- paste0("primary_within_", d, "d_", path_tag)
+      args <- list(
+        data1 = dat_current,
+        data2 = tv_data,
+        id   = quote(ptid)
+      )
+      args[[col_name]] <- quote(tdc(time, tmp_disease_status))
+      dat_current <- do.call(tmerge, args)
+    }
+  }
+  
+  return(dat_current)
+}
+```
+
+### For reinfection (2nd outcome, so we can look at all pathogens including same exposure)
+
+```{r}
+make_tv_data_reinfection <- function(outcome_pathogen, exposure_pathogens) {
+  
+  # We use the "primary infection" descriptive dataset to determine outcomes (which are secondary infections, but they will all be in our primary infection dataset)
+  dat_outcome_time_tmp <- 
+    primary_one_row_secondary_each_col |>
+    # only keep ptids that are in the base id cohort dataset
+    filter(ptid %in% base_ids$ptid) |>
+    # keep only the pathogen of interest, e.g. sars-cov-2
+    filter(primary_pathogen_illness_collapsed == outcome_pathogen) |>
+    group_by(ptid) |>
+    arrange(primary_pathogen_illness_start_dt) |>
+    slice(2)
+  
+  dat_outcome_time <-
+    dat_outcome_time_tmp |>
+    # compute the time of the outcome relative to the study start date, since we are working on the calendar time scale
+    mutate(time_of_secondary_infection = as.numeric(primary_pathogen_illness_start_dt - study_start_date)) |>
+    select(ptid, time_of_secondary_infection, secondary_infection_illness_type = primary_pathogen_illness_collapsed) |>
+    ungroup() |>
+    # everyone in this dataset has a infection event (we will add back in the rest of the cohort later)
+    mutate(event_secondary_infection = 1)
+  
+  dat_for_tmerge_base <-
+    base_ids |>
+    # add in the outcomes for those who have them
+    left_join(dat_outcome_time) |>
+    # their final followup time is the minimum time between censoring and (if applicable) time of infection
+    mutate(total_followup_time = pmin(censoring_time,
+                                      time_of_secondary_infection,
+                                      na.rm=T),
+           # if time of infection is less than the censoring time, event is 1. if censoring time less than infection time (or infection time is missing), event is 0.
+           event_secondary_infection = case_when(
+             censoring_time < time_of_secondary_infection ~ 0,
+             event_secondary_infection == 1 ~ 1,
+             TRUE ~ 0                   
+           )
+    )
+  
+  # Create the base dataset for subsequently using with tmerge
+  dat_tmerge_base <-
+    tmerge(dat_for_tmerge_base,
+           dat_for_tmerge_base,
+           id = ptid,
+           status = event(total_followup_time,
+                          event_secondary_infection))
+  
+  # check the enrollment date (so that we can correctly left truncate individuals pre-enrollment)
+  dat_for_tv_enrollment <- 
+    base_ids |>
+    select(ptid, enrolled_date) |>
+    mutate(enrolled = 1) |>
+    mutate(time_start_enroll = as.numeric(enrolled_date - study_start_date))
+  
+  # create a time-varying enrollment variable that is NA before they're enrolled and 1 once they are enrolled.
+  dat_tmerge_enrollment <-
+    tmerge(dat_tmerge_base,
+           dat_for_tv_enrollment,
+           id = ptid,
+           enrollment = tdc(time_start_enroll, enrolled))
+  
+  # initiate the first tmerge data frame to be looped over
+  dat_current <- dat_tmerge_enrollment
+  windows <- c(7, 14, 30, 60, 90, 180)
+
+  # loop over all the pathogens (path) in exposure_pathogens
+  for (path in exposure_pathogens) {
+    path_tag <- tolower(path) # name of pathogen to add to column identifyer later
+    for (d in windows) { # loop over all the windows to make time-varying indicators
+      tv_data <- make_intermediate_tv_data(path, days_to_positive = d)
+      col_name <- paste0("primary_within_", d, "d_", path_tag)
+      args <- list(
+        data1 = dat_current,
+        data2 = tv_data,
+        id   = quote(ptid)
+      )
+      args[[col_name]] <- quote(tdc(time, tmp_disease_status))
+      dat_current <- do.call(tmerge, args)
+    }
+  }
+  
+  return(dat_current)
+}
+```
+
+## Function to run time-varying Cox model and export cox fit
+
+### For first infection
+
+```{r}
+run_tv_model_first_infection <- function(outcome_pathogen){
+  
+  other_pathogens <- all_pathogens[-which(all_pathogens == outcome_pathogen)]
+
+  tv_dat <- make_tv_data(
+    outcome_pathogen  = outcome_pathogen,
+    exposure_pathogens = other_pathogens) |>
+    filter(enrollment == 1) |>
+    filter(enrollment_180_days == 1) |>
+    mutate(across(starts_with("primary_within_"), \(x) replace_na(x, 0)))
+  
+  
+  windows <- c(180, 90, 60, 30, 14)  # descending, skip 7 (nothing to subtract)
+  window_pairs <- list(c(180,90), c(90,60), c(60,30), c(30,14), c(14,7))
+
+  dat_current <- tv_dat
+  pathogens <- other_pathogens
+  
+  for (path in pathogens) {
+   path_tag <- tolower(path)
+    for (pair in window_pairs) {
+        col_upper <- paste0("primary_within_", pair[1], "d_", path_tag)
+        col_lower <- paste0("primary_within_", pair[2], "d_", path_tag)
+        dat_current <- dat_current |>
+          mutate(!!col_upper := .data[[col_upper]] - .data[[col_lower]])
+  }
+  }
+  
+  # Modify age to match the time-varying data nature, then remake the categories
+  dat_current <-
+    dat_current |>
+    mutate(
+         age = age + tstart / 365.25,
+         age_cat = case_when(age < 2 ~ "6 mo-1 yr",
+                                       age < 5 ~ "2-4 yr",
+                                       age < 12 ~ "5-11 yr",
+                                       age < 18 ~ "12-17 yr",
+                                       age >= 18 ~ "18-49 yr"),
+         age_cat = fct_relevel(age_cat,"18-49 yr"))
+
+  
+  tv_vars <- names(dat_current)[startsWith(names(dat_current), "primary_within_")]
+
+  cox_formula <- reformulate(
+    c(tv_vars, "age_cat", "sex", "hh_children_cat", "hh_members_cat", "attends_dsj"),
+    response = quote(Surv(tstart, tstop, status))
+  )
+
+  cox_fit <- coxph(cox_formula, data = dat_current, cluster = household_id)
+  
+  return(cox_fit)
+  
+}
+```
+
+### For reinfection
+
+```{r}
+run_tv_model_reinfection <- function(outcome_pathogen){
+  
+  # for reinfection, we want to check the exposure for *all* pathogens, including the same outcome-exposure pair
+  other_pathogens <- all_pathogens
+
+  tv_dat <- make_tv_data_reinfection(
+    outcome_pathogen  = outcome_pathogen,
+    exposure_pathogens = other_pathogens) |>
+    filter(enrollment == 1) |>
+    mutate(across(starts_with("primary_within_"), \(x) replace_na(x, 0)))
+  
+  
+  windows <- c(180, 90, 60, 30, 14)  # descending, skip 7 (nothing to subtract)
+  window_pairs <- list(c(180,90), c(90,60), c(60,30), c(30,14), c(14,7))
+
+  dat_current <- tv_dat
+  pathogens <- other_pathogens
+  
+  for (path in pathogens) {
+   path_tag <- tolower(path)
+    for (pair in window_pairs) {
+        col_upper <- paste0("primary_within_", pair[1], "d_", path_tag)
+        col_lower <- paste0("primary_within_", pair[2], "d_", path_tag)
+        dat_current <- dat_current |>
+          mutate(!!col_upper := .data[[col_upper]] - .data[[col_lower]])
+  }
+  }
+  
+  # Modify age to match the time-varying data nature, then remake the categories
+  dat_current <-
+    dat_current |>
+    mutate(
+         age = age + tstart / 365.25,
+         age_cat = case_when(age < 2 ~ "6 mo-1 yr",
+                                       age < 5 ~ "2-4 yr",
+                                       age < 12 ~ "5-11 yr",
+                                       age < 18 ~ "12-17 yr",
+                                       age >= 18 ~ "18-49 yr"),
+         age_cat = fct_relevel(age_cat,"18-49 yr"))
+
+  
+  tv_vars <- names(dat_current)[startsWith(names(dat_current), "primary_within_")]
+
+  cox_formula <- reformulate(
+    c(tv_vars, "age_cat", "sex", "hh_children_cat", "hh_members_cat", "attends_dsj"),
+    response = quote(Surv(tstart, tstop, status))
+  )
+
+  cox_fit <- coxph(cox_formula, data = dat_current, cluster = household_id)
+  
+  return(cox_fit)
+  
+}
+```
+
+## Run TV cox models (no penalization) for first and re-infection
+
+```{r}
+results_tv_cox_first_infection <- map(as.list(all_pathogens), ~run_tv_model_first_infection(.x))
+names(results_tv_cox_first_infection) <- all_pathogens
+```
+
+```{r}
+results_tv_cox_reinfection <- map(as.list(all_pathogens), ~run_tv_model_reinfection(.x))
+names(results_tv_cox_reinfection) <- all_pathogens
+```
+
+# Data cleaning for plots
+
+### Clean results for time-varying Cox models
+
+#### First infection
+
+```{r}
+coef_df_first_infection <- map2_dfr(
+  results_tv_cox_first_infection,
+  names(results_tv_cox_first_infection),
+  \(fit, outcome_name){
+
+    n_events <- fit$nevent
+
+    tidy(fit, exponentiate = TRUE, conf.int = TRUE) |>
+      filter(term != "(Intercept)") |>
+      mutate(
+        outcome = outcome_name,
+        n_events = n_events,
+        exposure_type = case_when(
+          str_detect(term, "^primary_within_") ~
+            str_remove(term, "^primary_within_[0-9]+d_"),
+          TRUE ~ "Baseline covariates"
+        )
+      )
+  }
+) |>
+  mutate(hazard_ratio = estimate)
+```
+
+#### Reinfection
+
+```{r}
+coef_df_reinfection <- map2_dfr(
+ results_tv_cox_reinfection,
+  names(results_tv_cox_reinfection),
+  \(fit, outcome_name){
+    beta <- coef(fit)
+    tibble(
+      term  = names(beta),
+      estimate = as.numeric(beta)
+    ) |>
+      filter(term != "(Intercept)") |>
+      mutate(
+        hazard_ratio = exp(estimate),
+        outcome = outcome_name,
+        exposure_type = case_when(
+          str_detect(term, "^primary_within_") ~
+            str_remove(term, "^primary_within_[0-9]+d_"),
+          TRUE ~ "Baseline covariates"
+        )
+      )
+  }
+)
+```
+
+# Make outcome and exposure labels for plotting
+
+```{r fig.height = 8}
+exposure_labels <-
+  data.frame(
+    exposure_type = unique(coef_df_first_infection$exposure_type)
+  ) |>
+  mutate(exposure_label = case_when(
+    exposure_type == "rv" ~ "Rhinovirus",
+    exposure_type == "sc2" ~ "SARS-CoV-2",
+    exposure_type == "hmpv" ~ "HMPV",
+    exposure_type == "ev" ~ "Enterovirus",
+    exposure_type == "flu" ~ "Influenza",
+    exposure_type == "hpiv" ~ "HPIV",
+    exposure_type == "adv" ~ "Adenovirus",
+    exposure_type == "rsv" ~ "RSV",
+    exposure_type == "hcov" ~ "H. Coronavirus",
+    TRUE ~ exposure_type
+  ))
+
+outcome_labels <- 
+  exposure_labels |>
+    mutate(outcome = toupper(exposure_type),
+           outcome_label = exposure_label) |>
+  filter(outcome != "BASELINE COVARIATES") |>
+  select(outcome, outcome_label
+         )
+```
+
+### Heatmap cleaning
+
+## Make heatmap dataframe for plotting
+
+```{r fig.height = 8}
+heat_df_first_infection <- coef_df_first_infection |>
+  mutate(
+
+    # extract window size
+    window = str_extract(term, "[0-9]+(?=d_)"),
+
+    # extract exposure pathogen
+    exposure = case_when(
+      str_detect(term, "^primary_within_") ~
+        str_remove(term, "^primary_within_[0-9]+d_"),
+      TRUE ~ "Baseline"
+    ),
+
+      # rename lag windows
+    term = case_when(
+
+      str_detect(term, "^primary_within_7d_") ~
+        "1-7",
+
+      str_detect(term, "^primary_within_14d_") ~
+        "8-14",
+
+      str_detect(term, "^primary_within_30d_") ~
+        "15-30",
+
+      str_detect(term, "^primary_within_60d_") ~
+        "31-60",
+
+      str_detect(term, "^primary_within_90d_") ~
+        "61-90",
+
+      str_detect(term, "^primary_within_180d_") ~
+        "91-180",
+
+      TRUE ~ term
+    ),
+    
+     # order windows nicely
+    term =fct_relevel(factor(term), 
+        "1-7",
+        "8-14",
+        "15-30",
+        "31-60",
+        "61-90",
+        "91-180"
+      ),
+   
+     estimate = ifelse(abs(estimate) < 1e-6, 0, estimate),
+     hazard_ratio = ifelse(abs(hazard_ratio) < 1e-6, 0, hazard_ratio)
+
+  ) |>
+  
+  left_join(exposure_labels) |>
+
+  # keep only TV exposure variables
+  filter(exposure != "Baseline") |>
+  left_join(outcome_labels) |>
+  mutate(outcome_label = paste0(outcome_label, " (n=", n_events, ")" ))
+
+max_abs <- max(abs(heat_df_first_infection$hazard_ratio), na.rm = TRUE)
+
+# breaks_seq <- round(
+#   seq(-max_abs, max_abs, length.out = 7),
+#   2
+# )
+```
+
+```{r}
+heat_df_reinfection <- coef_df_reinfection |>
+  mutate(
+
+    # extract window size
+    window = str_extract(term, "[0-9]+(?=d_)"),
+
+    # extract exposure pathogen
+    exposure = case_when(
+      str_detect(term, "^primary_within_") ~
+        str_remove(term, "^primary_within_[0-9]+d_"),
+      TRUE ~ "Baseline"
+    ),
+
+      # rename lag windows
+    term = case_when(
+
+      str_detect(term, "^primary_within_7d_") ~
+        "1-7",
+
+      str_detect(term, "^primary_within_14d_") ~
+        "8-14",
+
+      str_detect(term, "^primary_within_30d_") ~
+        "15-30",
+
+      str_detect(term, "^primary_within_60d_") ~
+        "31-60",
+
+      str_detect(term, "^primary_within_90d_") ~
+        "61-90",
+
+      str_detect(term, "^primary_within_180d_") ~
+        "91-180",
+
+      TRUE ~ term
+    ),
+    
+     # order windows nicely
+    term =fct_relevel(factor(term), 
+        "1-7",
+        "8-14",
+        "15-30",
+        "31-60",
+        "61-90",
+        "91-180"
+      ),
+   
+     estimate = ifelse(abs(estimate) < 1e-6, 0, estimate),
+     hazard_ratio = ifelse(abs(hazard_ratio) < 1e-6, 0, hazard_ratio)
+
+  ) |>
+  
+  left_join(exposure_labels) |>
+
+  # keep only TV exposure variables
+  filter(exposure != "Baseline") |>
+  left_join(outcome_labels) |>
+  filter(exposure_label == outcome_label)
+
+```
+
+```{r fig.height = 6}
+
+  heat_df_first_infection |>
+ # full_join(heat_df_reinfection) |>
+  # filter(hazard_ratio < 5) |>
+ggplot(
+  aes(
+    x = term,
+    y = fct_rev(exposure_label),
+    fill = hazard_ratio
+  )
+) +
+  geom_tile(col="gray90") +
+  facet_wrap(~ outcome_label) +
+  scale_fill_gradient2(
+    low = "blue",
+    mid = "white",
+    high = "red",
+    midpoint = 1#,
+    #breaks = breaks_seq,
+    #limits = c(-max_abs, max_abs)
+  ) +
+  theme_bw() +
+  labs(
+    x = "Exposure window (days)",
+    y = "Exposure\npathogen",
+    fill = "HR",
+    title = "Hazard Ratios from Time-varying Cox Regression"
+  ) +
+  theme(
+    # facet labels
+    strip.background = element_blank(),
+    strip.text = element_text(
+      face = "bold",
+      size = 11
+    ),
+
+    # remove y-axis tick marks
+    axis.ticks.y = element_blank(),
+    
+    # larger bold title
+    plot.title = element_text(
+      face = "bold",
+      size = 14,
+      hjust = .3
+    ),
+
+    # bold axis titles
+    axis.title.x = element_text(
+      face = "bold",
+      size = 12
+    ),
+    
+    axis.text.x = element_text(
+    angle = 45,
+    hjust = 1
+    ),
+
+    axis.title.y = element_text(
+      face = "bold",
+      size = 12,
+       angle = 0,
+      vjust = 0.5,
+      hjust = 0.5
+    )
+  ) 
+```
+
+### Function to make forest plots for Cox time-varying models
+
+```{r fig.height=8, results="asis"}
+plot_results_tv_cox <- function(cox_fit, outcome_name){
+
+ plot_df <-
+  cox_fit |>
+  tidy(exponentiate = TRUE, conf.int = TRUE) |>
+  filter(
+    !is.na(estimate),
+    abs(estimate) >= .01
+  ) |>
+  mutate(
+
+    # exposure grouping
+    exposure_group = case_when(
+
+      str_detect(term, "^primary_within_") ~
+        str_remove(term, "^primary_within_[0-9]+d_"),
+
+      TRUE ~ "Baseline covariates"
+    ),
+
+    # rename lag windows
+    term = case_when(
+
+      str_detect(term, "^primary_within_7d_") ~
+        "1-7 days",
+
+      str_detect(term, "^primary_within_14d_") ~
+        "8-14 days",
+
+      str_detect(term, "^primary_within_30d_") ~
+        "15-30 days",
+
+      str_detect(term, "^primary_within_60d_") ~
+        "31-60 days",
+
+      str_detect(term, "^primary_within_90d_") ~
+        "61-90 days",
+
+      str_detect(term, "^primary_within_180d_") ~
+        "91-180 days",
+
+      TRUE ~ term
+    ),
+
+    # order windows nicely
+    term =fct_relevel(factor(term), 
+        "1-7 days",
+        "8-14 days",
+        "15-30 days",
+        "31-60 days",
+        "61-90 days",
+        "91-180 days"
+      )
+    
+  ) |>
+   filter(exposure_group != "Baseline covariates") |>
+   mutate(term = fct_rev(fct_drop(term)))
+
+  ggplot(
+    plot_df,
+    aes(
+      x = estimate,
+      y = term,
+      # y = fct_reorder(term, estimate),
+      xmin = conf.low,
+      xmax = conf.high
+    )
+  ) +
+    geom_vline(xintercept = 1, linetype = 2) +
+    geom_errorbarh(height = 0.2) +
+    geom_point() +
+    facet_wrap(
+      ~ exposure_group,
+     # scales = "free_y"
+    ) +
+    # scale_y_reverse() +
+    theme_bw() +
+    labs(
+      title = outcome_name,
+      x = "Hazard ratio",
+      y = NULL
+    ) #+
+    #coord_cartesian(xlim = c(0,5))
+}
+```
+
+### Forest plots for first infection (Cox model)
+
+```{r fig.height=8, results="asis"}
+plots_tv_cox_first_infection <- imap(results_tv_cox_first_infection, plot_results_tv_cox)
+
+walk(plots_tv_cox_first_infection, print)
+
+```
+
+### Forest plots for reinfection (Cox model)
+
+```{r}
+plots_tv_cox_reinfection <- imap(results_tv_cox_reinfection, plot_results_tv_cox)
+
+walk(plots_tv_cox_reinfection, print)
+
+```
+
+## Plot baseline variables
+
+```{r}
+plot_results_baseline_cox <- function(cox_fit, outcome_name){
+
+  plot_df <- cox_fit |>
+    tidy(exponentiate = TRUE, conf.int = TRUE) |>
+    filter(
+      !is.na(estimate),
+      abs(estimate) >= 0.01
+    ) |>
+    mutate(
+      exposure_group = case_when(
+        str_detect(term, "^primary_within_") ~
+          str_remove(term, "^primary_within_[0-9]+d_"),
+        TRUE ~ "Baseline covariates"
+      )
+    ) |>
+    filter(exposure_group == "Baseline covariates") 
+
+  ggplot(
+    plot_df,
+    aes(
+      x = estimate,
+      y = term,
+      xmin = conf.low,
+      xmax = conf.high
+    )
+  ) +
+    geom_vline(xintercept = 1, linetype = 2) +
+    geom_errorbarh(height = 0.2) +
+    geom_point() +
+    theme_bw() +
+    labs(
+      title = outcome_name,
+      x = "Hazard ratio",
+      y = NULL
+    ) +
+    coord_cartesian(xlim = c(0, 5))
+}
+```
+
+### Forest plots for baseline variables for first infection
+
+Used for sanity check only.
+
+```{r fig.height=8, results="asis"}
+plots_baseline_first_infection <- imap(results_tv_cox_first_infection, plot_results_baseline_cox)
+
+walk(plots_baseline_first_infection, print)
+
+```
+
+### Forest plots for baseline variables for reinfection
+
+```{r}
+plots_baseline_reinfection <- imap(results_tv_cox_reinfection, plot_results_baseline_cox)
+
+walk(plots_baseline_reinfection, print)
+
+```
+
+## First infection cox results
+
+```{r}
+tbl_list <- imap(
+  results_tv_cox_first_infection,
+  \(fit, outcome_name){
+
+    tbl_regression(
+      fit,
+      exponentiate = TRUE
+    ) |>
+      modify_caption(
+        paste0("**Outcome: ", outcome_name, "**")
+      )
+  }
+)
+
+# for(i in seq_along(tbl_list)) {
+#   tbl_list[[i]]
+# }
+```
+
+## Reinfection cox results
+
+```{r}
+tbl_list_reinfection <- imap(
+  results_tv_cox_reinfection,
+  \(fit, outcome_name){
+
+    tbl_regression(
+      fit,
+      exponentiate = TRUE
+    ) |>
+      modify_caption(
+        paste0("**Outcome: ", outcome_name, "**")
+      )
+  }
+)
+
+# for(i in seq_along(tbl_list_reinfection)) {
+#   tbl_list_reinfection[[i]]
+# }
+```
+
+```{r results='asis'}
+library(gt)
+
+for(i in seq_along(tbl_list)) {
+
+  cat("\n\n# ", names(tbl_list)[i], "\n\n")
+
+  tbl_list[[i]] |>
+    as_gt()
+
+  cat("\n\n")
+}
+```
+
+```{r}
+pos <- position_dodge(width = .8)
+
+dat_forest <- 
+  coef_df_first_infection |>
+  filter(exposure_type %in% c("sc2","rsv","flu")) |>
+  mutate(exposure_pathogen = case_when( 
+     exposure_type == "sc2" ~ "SARS-CoV-2",
+         exposure_type == "flu" ~ "Influenza",
+     exposure_type == "rsv" ~ "RSV",
+TRUE ~ exposure_type
+  )) |>
+  mutate(outcome_pathogen = case_when(
+    outcome == "SC2" ~ "SARS-CoV-2",
+    outcome == "ADV" ~ "Adenovirus",
+    outcome == "FLU" ~ "Influenza",
+    outcome == "HPIV" ~ "H. Parainfluenza",
+    outcome == "HCOV" ~ "H. Coronavirus",
+    outcome == "EV" ~ "Enterovirus",
+    outcome == "RV" ~ "Rhinovirus",
+    outcome == "HMPV" ~ "H. Metapneumovirus",
+    TRUE ~ outcome
+    )) |>
+  mutate(outcome_pathogen = factor(outcome_pathogen),
+          # NEW STUFF
+    conf.high.trunc = pmin(conf.high, 5),
+    upper_exceeds = conf.high > 5) |>
+  filter(!str_detect(term, "7")) |>
+  filter(!str_detect(term, "14")) |>
+  mutate(term = str_remove_all(str_remove_all(str_remove_all(term, "_sc2"),"_flu"),"_rsv" )) |>
+  mutate(term_label = fct_relabel(
+      term,
+      ~ c(
+        "primary_within_7d"  = "1-7",
+        "primary_within_14d" = "8-14",
+        "primary_within_30d" = "15-30",
+        "primary_within_60d" = "31-60",
+        "primary_within_90d" = "61-90",
+        "primary_within_180d" = "91-180"
+      )[.x]
+    ))|>
+  mutate(term_label = fct_relevel(term_label, "15-30",
+                                  "31-60", "61-90","91-180")) 
+  #mutate(term_label = fct_rev(factor(term_label))) |>
+
+pos <- position_dodgev(height = 1)
+```
+
+### Colored forest plot
+
+```{r fig.height=6, fig.width=6}
+p <- dat_forest |>
+    ggplot(aes(x = hazard_ratio,
+               y = term_label,
+               col = outcome_pathogen,
+               shape = outcome_pathogen,
+               group = outcome_pathogen,
+               xmin = conf.low, xmax = conf.high.trunc )) +
+     geom_vline(xintercept = 1, linetype = "dashed", color="gray20") +
+    geom_point(position = pos, size=2, stroke=1.3) +
+    geom_errorbarh(width=0, position = pos, size=1) +
+   theme_bw() +
+   theme(
+    strip.text = element_text(face = "bold"),
+    strip.background = element_rect(fill = "white", color = NA)
+   ) +
+   labs(x = "Hazard Ratio (95% CI)",
+        y = "Prior\nsymptomatic\ninfection of\n Influenza/RSV/SARS-CoV-2\nwithin __ days",
+        title = "Adjusted hazard ratios for secondary symptomatic viral infection",
+        subtitle = "Comparing those with vs. without a recent symptomatic viral infection",
+        color = "Secondary\nsymptomatic\ninfection",
+        shape = "Secondary\nsymptomatic\ninfection"
+        ) +
+   coord_cartesian(xlim=c(0,5) ) +#, expand=c(0,0)) +
+  theme(# plot.title = element_text(size = 10),
+        plot.subtitle = element_text(size = 10),
+        axis.title.y = element_text(angle=0, vjust=.5)
+        ) +
+ scale_shape_manual(values = c(
+  0, # square open
+  4, # cross
+  19, # circle
+  8, # asterisk
+  5, # diamond open
+  1, # circle open
+  15, #square
+  13, # circle cross
+  6 # triangle down
+)) +
+ scale_color_manual(values = c(
+  "#4E79B9",
+  "#F28E2B",
+  "#76B7B2",
+  "#E15759",
+  "#EDC948",
+  "#B07AA1",
+  "#FF9DA7",
+  "#59A14F",
+  "#9C755F"
+)) +
+  facet_grid(term_label~exposure_pathogen, switch = "y", scales="free_y") +
+  theme(strip.text.y = element_blank(),
+        axis.ticks.y = element_blank(),
+        axis.text.y = element_text(face="bold", size=10),
+        strip.text.x = element_text(size=10),
+        )
+
+p
+```
+
+```{r fig.height=6, fig.width=6}
+p <- dat_forest |>
+  ggplot(
+    aes(
+      x = hazard_ratio,
+      y = term_label,
+      color = outcome_pathogen,
+      shape = outcome_pathogen,
+      group = outcome_pathogen,
+      xmin = conf.low,
+      xmax = conf.high.trunc
+    )
+  ) +
+
+  # reference line
+  geom_vline(
+    xintercept = 1,
+    linetype = "dashed",
+    linewidth = 0.5,
+    color = "gray40"
+  ) +
+
+  # estimates + CI
+  geom_errorbarh(
+    height = 0,
+    linewidth = 1,
+    position = pos
+  ) +
+
+  geom_point(
+    position = pos,
+    size = 2.8,
+    stroke = 1
+  ) +
+
+  # facets
+  facet_grid(
+    term_label ~ exposure_pathogen,
+    switch = "y",
+    scales = "free_y"
+  ) +
+
+  # scales
+  scale_x_continuous(
+    limits = c(0, 5),
+    breaks = seq(0, 5, 1),
+    expand = expansion(mult = c(0.01, 0.03))
+  ) +
+
+  scale_shape_manual(values = c(
+    16, 17, 15,
+    1, 2, 0,
+    18, 8, 4
+  )) +
+
+  scale_color_manual(values = c(
+    "#4E79B9",
+    "#E15759",
+    "#59A14F",
+    "#F28E2B",
+    "#B07AA1",
+    "#76B7B2",
+    "#EDC948",
+    "#9C755F",
+    "#FF9DA7"
+  )) +
+
+  # labels
+  labs(
+    x = "Adjusted hazard ratio (95% CI)",
+    y = NULL,
+    title = "Adjusted hazard ratios for secondary symptomatic viral infection",
+    subtitle = "Association between recent symptomatic viral infection and risk of subsequent symptomatic infection",
+    color = "Secondary symptomatic infection",
+    shape = "Secondary symptomatic infection"
+  ) +
+
+  # clean theme
+  theme_bw(base_size = 11) +
+
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+
+    strip.background = element_blank(),
+    strip.text.x = element_text(
+      face = "bold",
+      size = 11
+    ),
+
+    strip.text.y = element_blank(),
+
+    axis.text.y = element_text(
+      face = "bold",
+      size = 10
+    ),
+
+    axis.title.x = element_text(
+      face = "bold",
+      margin = margin(t = 10)
+    ),
+
+    axis.ticks.y = element_blank(),
+
+    legend.position = "bottom",
+    legend.title = element_text(face = "bold"),
+    legend.box = "vertical",
+
+    plot.title = element_text(
+      face = "bold",
+      size = 14,
+      hjust = 0
+    ),
+
+    plot.subtitle = element_text(
+      size = 11,
+      margin = margin(b = 12)
+    ),
+
+    panel.spacing.x = unit(1.2, "lines"),
+    panel.spacing.y = unit(0.5, "lines")
+  )
+p
+
+ggsave("data/forest_plot_3col.pdf",width=7.5, height=6)
+ggsave("data/forest_plot_3col.png",width=7.5, height=6)
+
+
+```
