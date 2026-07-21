@@ -41,14 +41,15 @@ Forest plots and heat maps are used to visualize exposure hazard ratios.
 
 ## 1. Descriptive statistics of patient characteristics and virus prevalence in the overall cohort
 
-![](images/table_1.png)
-
-
 ### Patient characteristics
+
+![](images/table_1.png)
 
 ### Infection characteristics
 
-## 2. Forest plots and heat maps of hazard ratios of recent infection exposure on subsequent infection development by infection types and exposure lag
+![](images/positivity.png)
+
+## 2. Forest plots and heat maps of hazard ratios of recent infection exposure on subsequent infection development by infection types and exposure lag {.tabset}
 
 ### Day 14
 
@@ -60,6 +61,8 @@ Forest plots and heat maps are used to visualize exposure hazard ratios.
 
 ![](images/Hazard_21.png){width="60%"}
 
+![](images/heatmap_21.png){width="60%"}
+
 ### Day 28
 
 ![](images/heatmap_28.png){width="60%"}
@@ -67,3 +70,6 @@ Forest plots and heat maps are used to visualize exposure hazard ratios.
 ![](images/hazard_28.png){width="60%"}
 
 # Conclusions
+
+For all different washout periods and illness categories, illnesses tend to have a lower hazard ratio (< 1) around the exposure windows of 1-7 days and 8-14 days, meaning that a symptomatic infection during these windows tends to decrease the risk of gaining another infection. For a washout period of 14 days, the visualization indicates stronger negative associations between the illnesses and the secondary infections compared to the washout periods of 21 days and 28 days. This seems to shift towards higher hazard ratios (>1) in the later exposure windows, so infections in these exposure windows are associated with a higher risk of a secondary infection. Influenza showcases the highest hazard ratio in the visualizations for HPV in 61-90 days; this shows that influenza is associated with a high risk of HPV 61-90 days later. The visualizations also show a very strong association between H. Coronavirus and the risk of RSV 61-90 days later. 
+
