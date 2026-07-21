@@ -65,18 +65,18 @@ conflicts_prefer(ggplot2::geom_errorbarh)
 
 ```{r}
 # Bethany / Ayisha, change this to your datasets you made
-primary_one_row_secondary_each_col <- read_rds( here::here("data/derived/deid/primary_one_row_secondary_each_col_test_.rds")) 
+primary_one_row_secondary_each_col <- read_rds( here::here("data/primary_one_row_secondary_each_col_21.rds")) 
 
 all_pathogens <- unique(primary_one_row_secondary_each_col$primary_pathogen_illness_collapsed)
 
   ### ADDING enrolled_date IN FOR BETHANY AND AYISHA SINCE THEY DON'T HAVE AN ENROLLED DATE IN THEIR BASE_IDS DATASET
-dat_enroll_date <- read_rds(here::here("data/derived/deid/dat_swab_minimum_deid.rds")) |>
+dat_enroll_date <- read_rds(here::here("data/deid/dat_swab_minimum_deid.rds")) |>
   group_by(ptid) |>
   filter(swab_dt == min(swab_dt, na.rm=T)) |>
   select(ptid, enrolled_date = swab_dt)  |>
   distinct(ptid, .keep_all = T)
 
-base_ids <- read_rds(here::here("data/derived/deid/base_ids_deid.rds")) |>
+base_ids <- read_rds(here::here("data/deid/base_ids_deid.rds")) |>
   left_join(dat_enroll_date)
 
 ```
@@ -1261,8 +1261,8 @@ p <- dat_forest |>
   )
 p
 
-ggsave("data/forest_plot_3col.pdf",width=7.5, height=6)
-ggsave("data/forest_plot_3col.png",width=7.5, height=6)
+ggsave("data/forest_plot_3col_21.pdf",width=7.5, height=6)
+ggsave("data/forest_plot_3col_21.png",width=7.5, height=6)
 
 
 ```
