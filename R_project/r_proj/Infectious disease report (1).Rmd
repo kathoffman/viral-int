@@ -1,0 +1,72 @@
+---
+title: "Does One Respiratory Virus Protect Against Another? Exploring viral interference from the CASCADIA Cohort"
+author: "Bethany Akinola, Ayisha Beauge"
+pi: "Katherine Hoffman, MS; Helen Chu, MD, University of Washington Departments of Biostatistics and Infectious Disease"
+date: "`r format(Sys.time(), '%B %d, %Y')`"
+output: 
+  wcmtheme::wcm_html: 
+    toc: true
+    toc_float: true
+---
+
+# Study background
+
+Respiratory viruses are a leading cause of illness worldwide, with multiple pathogens often circulating simultaneously within communities. Emerging evidence suggests that infection with one respiratory virus may alter an individual's susceptibility to subsequent infection with another virus, a phenomenon known as **viral interference**. While prior studies have reported both protective and harmful effects of recent viral infections, much of the existing evidence is derived from retrospective electronic health record data with limited longitudinal follow-up.
+
+The CASCADIA Study is a prospective community-based cohort that followed participants across Washington and Oregon between June 2022 and March 2024. Participants completed weekly symptom surveys and self-collected nasal swabs regardless of symptoms, with additional testing during episodes of acute respiratory illness. This intensive surveillance provides a unique opportunity to evaluate how recent respiratory infections influence the risk of future infections in near real time.
+
+The primary analysis, conducted by the University of Washington study team, used time-varying Cox proportional hazards models to estimate whether recent infection with one respiratory virus was associated with increased or decreased risk of subsequent infection with another virus. Exposure windows were defined according to the time elapsed since the prior infection (1–7, 8–14, 15–30, 31–60, 61–90, and 91–180 days).
+
+In this report, we focus on evaluating the robustness of these original findings through a series of planned sensitivity analyses. These analyses assessed whether the primary conclusions remained consistent under alternative analytic assumptions, including different definitions of the washout period used to distinguish new infections from prolonged viral shedding.
+
+# Aims
+
+The objectives of this project were to:
+
+1.  Report descriptive statistics regarding patient characteristics and virus prevalence in the overall cohort.
+2.  Examine whether recent infection with one respiratory virus influences the risk of subsequent infection or reinfection with another respiratory virus.
+3.  Evaluate the sensitivity of the original findings to alternative washout period definitions used to classify distinct infection events.
+
+# Statistical methods
+
+Cox multivariable regression modeling was used to evaluate the effect of time-varying previous infection exposure on future infection outcomes. The model structure is as follows:
+
+![](images\cox_model.jpeg){width="60%"}
+
+- $X1...Xp$ denote time-invariant predictors (e.g., biological sex)
+- $A(t)$ denotes time-varying age covariate
+- $Z_{J,K}(t)$ denotes time-varying exposure to a jth infection during a kth time interval
+
+To fit the time-varying Cox model, the data are restructured so that each row represents a one-week person-time interval. Within each interval, recent infections with respiratory pathogens are recorded as time-varying exposures. This approach enables estimation of how prior infection with one virus influences the risk of subsequent infection with another virus across different lag periods.
+
+Forest plots and heat maps are used to visualize exposure hazard ratios.
+
+# Results
+
+## 1. Descriptive statistics of patient characteristics and virus prevalence in the overall cohort
+
+![](/R_project/r_proj/images/cox_model.jpeg)
+
+### Patient characteristics
+
+### Infection characteristics
+
+## 2. Forest plots and heat maps of hazard ratios of recent infection exposure on subsequent infection development by infection types and exposure lag
+
+### Day 14
+
+![](/R_project/r_proj/data/Hazard_14.jpeg)
+
+![](/R_project/r_proj/images/heatmap_14.jpeg)
+
+### Day 21
+
+![](./cox_time_varying_model.png){width="60%"}
+
+### Day 28
+
+![](/R_project/r_proj/images/heatmap_28.png){width="60%"}
+
+![](/R_project/r_proj/images/hazard_28.png){width="60%"}
+
+# Conclusions
