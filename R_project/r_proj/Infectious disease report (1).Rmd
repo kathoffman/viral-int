@@ -41,10 +41,13 @@ Forest plots and heat maps are used to visualize exposure hazard ratios.
 
 ## 1. Descriptive statistics of patient characteristics and virus prevalence in the overall cohort
 
-![](images/table_1.png)
+
 
 
 ### Patient characteristics
+
+![](images/table_1.png) {width="60%"}
+
 
 ### Infection characteristics
 
@@ -52,11 +55,16 @@ Forest plots and heat maps are used to visualize exposure hazard ratios.
 
 ### Day 14
 
-![](images/Hazard_14.jpeg){width="60%"}
-
 ![](images/heatmap_14.jpeg){width="60%"}
 
+![](images/Hazard_14.jpeg){width="60%"}
+
+
+
 ### Day 21
+
+![](images/heatmap_21.png){width="60%"}
+
 
 ![](images/Hazard_21.png){width="60%"}
 
@@ -67,3 +75,22 @@ Forest plots and heat maps are used to visualize exposure hazard ratios.
 ![](images/hazard_28.png){width="60%"}
 
 # Conclusions
+
+Overall, short term effects have been observed for all viruses. Recent symptomatic viral infection was associated with time-dependent changes in the risk of secondary symptomatic infections, with the strongest associations observed during the earliest follow-up period (15–30 days). These findings suggest that recent infection may provide temporary protection against some respiratory viruses, although the magnitude and duration of this protection varied across respitory viral infections. Furthermore, the washout-period dates proves to be robust and sufficient in properly identifying periods of reinfection vs new infection. 
+
+*Forest Plots:*  
+
+Influenza : **Exposure to influenza was associated with a reduced hazard of several secondary symptomatic viral infections during the first 30 days, particularly RSV, H. Parainfluenza virus, and Enterovirus. This apparent protective effect diminished over longer washout periods, with little evidence of sustained protection beyond 90 days. Conversely, protection against some viruses, such as SARS-CoV-2 and rhinovirus, appeared to emerge during intermediate follow-up periods, suggesting that the temporal dynamics of post-infection susceptibility differ by pathogen.**
+
+
+RSV: **RSV infection demonstrated limited and inconsistent evidence of protection against subsequent symptomatic infections. Hazard ratios remained near or above one for many viral outcomes across washout periods, indicating that RSV infection may offer less cross-protective immunity than influenza.**
+
+
+SARS-CoV-2: **Recent SARS-CoV-2 infection showed limited evidence of protection against secondary respiratory viral infections with the exception of H. Parainfluenza . SARS-CoV-2 infection was also associated with an increased risk of Adenovirus infection during the early post-infection period. Overall, these findings suggest that SARS-CoV-2 provides limited short-term heterologous protection compared with influenza**
+
+*Heat Maps:* 
+
+#Limitations
+
+Several limitations should be considered when interpreting these findings. First, CASCADIA samples were collected between 2022 and 2024, a period characterized by evolving public health policies, changing mitigation strategies, and varying levels of population immunity, all of which may have influenced individual behaviors, viral exposure, and transmission dynamics. Second, the study population was disproportionately composed of individuals from relatively affluent socioeconomic backgrounds, with approximately 75% identifying as non-Hispanic White. As a result, these findings may not be generalizable to populations with lower socioeconomic status or more diverse racial and ethnic backgrounds. Individuals from underserved communities may experience different exposure risks due to factors such as limited ability to isolate, higher-density living environments, and occupations requiring in-person work, which could influence patterns of respiratory viral transmission. Finally, this analysis was restricted to symptomatic infections, limiting the ability to draw conclusions regarding asymptomatic infections and their contribution to subsequent infection risk.
+
