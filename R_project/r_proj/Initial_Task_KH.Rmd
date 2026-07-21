@@ -1,0 +1,759 @@
+---
+title: "Initial_Task"
+author: " Ayisha Beauge, Bethany Akinola"
+mentors: "Caroline Andy"
+date: "`r format(Sys.time(), '%B %d, %Y')`"
+footer_message: "Intital Task 1 -  4"
+output: 
+  wcmtheme::wcm_html: 
+    toc: true
+    toc_float: true
+    code_folding: hide
+---
+
+
+```{r, warning=FALSE, message=FALSE}
+#loading-library
+
+library(tidyverse)
+library(ggplot2)
+library(here)
+library(dplyr)
+library(lubridate)
+library(AMR)
+library(furrr)
+library(tibble)
+library(gt)
+library(gtsummary)
+```
+
+# Task 1
+
+
+```{r}
+#Reading in dataset
+
+dat_swab_minimum_oa_sx <- here("data", "derived", "dat_swab_minimum_oa_sx.rds") |> readRDS()
+base_ids <- here("data", "derived", "base_ids.rds") |> readRDS()
+dat_swab_minimum <- here("data", "derived", "dat_swab_minimum.rds") |> readRDS()
+illness_cols <- dat_swab_minimum  |> select(ends_with("_pos")) |> names()
+```
+
+```{r}
+oa_subset <- dat_swab_minimum_oa_sx |>
+  select(ptid, swab_dt, all_of(illness_cols)) |>
+  pivot_longer(cols = all_of(illness_cols), names_to = "illness", values_to = "positive") |>
+  filter(positive == 1) |>
+  distinct(ptid, illness, swab_dt) |>
+  arrange(ptid, illness, swab_dt) |>
+  group_by(ptid, illness) |>
+  mutate(days_since_prev_positive = as.numeric(swab_dt - dplyr::lag(swab_dt))) |>
+  ungroup() |>
+  filter(!is.na(days_since_prev_positive))
+
+```
+
+```{r, fig.width=8, fig.height=8, warning=FALSE, message=FALSE}
+# distribution plot of time between positive swabs from the same participant of each illness
+oa_subset |>
+  ggplot(aes(days_since_prev_positive)) +
+  geom_vline(xintercept = 7, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 14, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 21, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 28, linetype = "dashed", size=.2) +
+  geom_histogram(fill = "blue", binwidth=1) +
+  facet_wrap(~illness, scale="free_y", ncol=3) +
+  theme_bw() +
+  labs(x = "Days Between Positive Swabs", y = "Count", title = " Distribution Days Between Consecutive Positive Swabs") +
+  coord_cartesian(xlim = c(0,60))
+```
+
+# Task 2
+
+```{r, fig.width=8, fig.height=9}
+ oa_subset |> 
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  ))  |>
+  ggplot(aes(days_since_prev_positive, fill = illness_collapsed)) +
+  geom_vline(xintercept = 7, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 14, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 21, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 28, linetype = "dashed", size=.2) +
+  geom_histogram(binwidth=1) +
+  facet_wrap(~illness, scale="free_y", ncol=3) +
+  theme_bw() +
+  labs(x = "Days Between Positive Swabs", y = "Count", title = " Distribution Days Between Consecutive Positive Swabs") +
+  coord_cartesian(xlim = c(0,60))
+
+```
+
+```{r}
+oa_subset_base <- oa_subset |>
+  left_join(base_ids, by = "ptid")
+```
+
+```{r, fig.width=8, fig.height=9}
+#Function for the application of task 1-2
+age_cat_function = function(data, age_category) {
+  new_oa_subset = data |> filter(age_cat == age_category)
+
+  task1 =  new_oa_subset |>
+  ggplot(aes(days_since_prev_positive)) +
+  geom_vline(xintercept = 7, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 14, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 21, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 28, linetype = "dashed", size=.2) +
+  geom_histogram(fill = "blue", binwidth=1) +
+  facet_wrap(~illness, scale="free_y", ncol=3) +
+  theme_bw() +
+  labs(x = "Days Between Positive Swabs", y = "Count", title = " Distribution Days Between Consecutive Positive Swabs", subtitle = paste0("Age:", age_category)) +
+  coord_cartesian(xlim = c(0,60))
+  
+  task2 = new_oa_subset |> 
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  ))  |>
+  ggplot(aes(days_since_prev_positive, fill = illness_collapsed)) +
+  geom_vline(xintercept = 7, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 14, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 21, linetype = "dashed", size=.2) +
+  geom_vline(xintercept = 28, linetype = "dashed", size=.2) +
+  geom_histogram(binwidth=1.7) +
+  facet_wrap(~illness, scale="free_y", ncol=3) +
+  theme_bw() +
+  labs(x = "Days Between Positive Swabs", y = "Count", title = " Distribution Days Between Consecutive Positive Swabs", subtitle = paste0("Age:", age_category)) +
+  coord_cartesian(xlim = c(0,60))
+  
+  print(task1)
+  print(task2)
+  
+}
+
+```
+
+# Task 3{.tabset}
+
+## 6 month old - 1 year old
+
+```{r, fig.width=8, fig.height=9}
+
+age_cat_function(oa_subset_base, age_category = "6 mo-1 yr")
+    
+```
+
+## 2-4 years old
+
+```{r, fig.width=8, fig.height=9}
+age_cat_function(oa_subset_base, age_category = "2-4 yr")
+
+```
+
+## 5-11 years old
+
+```{r, fig.width=8, fig.height=9}
+age_cat_function(oa_subset_base, age_category = "5-11 yr")
+
+```
+
+## 12-17 years old
+
+```{r, fig.width=8, fig.height=9}
+age_cat_function(oa_subset_base, age_category = "12-17 yr")
+
+```
+
+18-49 years old
+
+```{r, fig.width=8, fig.height=9}
+age_cat_function(oa_subset_base, age_category = "18-49 yr")
+
+```
+
+# Task 4 {.tabset}
+
+## Task4-1
+
+```{r, , fig.width=8, fig.height=9}
+dat_swab_subset <- dat_swab_minimum |>
+  select(ptid, swab_dt, all_of(illness_cols)) |>
+  pivot_longer(cols = all_of(illness_cols), names_to = "illness", values_to = "positive") |>
+  filter(positive == 1) |>
+  distinct(ptid, illness, swab_dt) |>
+  arrange(ptid, illness, swab_dt) |>
+  group_by(ptid, illness) |>
+  mutate(days_since_prev_positive = as.numeric(swab_dt - dplyr::lag(swab_dt))) |>
+  ungroup() |>
+  filter(!is.na(days_since_prev_positive))
+```
+
+```{r, fig.width=8, fig.height=9}
+dat_swab_subset |>
+  ggplot(aes(days_since_prev_positive)) +
+  geom_histogram(fill = "blue", binwidth=1) +
+  facet_wrap(~illness, scale="free_y", ncol=3) +
+  theme_bw() +
+  labs(x = "Days Between Positive Swabs", y = "Count", title = " Distribution Days Between Consecutive Positive Swabs") +
+  coord_cartesian(xlim = c(0,60))
+```
+
+## Task4-2
+
+```{r, fig.width=8, fig.height=9}
+ dat_swab_subset |> 
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  ))  |>
+  ggplot(aes(days_since_prev_positive, fill = illness_collapsed)) +
+  geom_histogram(binwidth=1) +
+  facet_wrap(~illness, scale="free_y", ncol=3) +
+  theme_bw() +
+  labs(x = "Days Between Positive Swabs", y = "Count", title = " Distribution Days Between Consecutive Positive Swabs") +
+  coord_cartesian(xlim = c(0,60))
+
+```
+
+## Task4-3
+
+```{r}
+dat_swab_subset_base <- dat_swab_subset |>
+  left_join(base_ids, by = "ptid")
+```
+
+### 6 mo-1 year old
+
+```{r, fig.width=8, fig.height=9}
+
+age_cat_function(dat_swab_subset_base, age_category = "6 mo-1 yr")
+    
+```
+
+### 2-4 years old
+
+```{r, fig.width=8, fig.height=9}
+age_cat_function(dat_swab_subset_base, age_category = "2-4 yr")
+
+```
+
+### 5-11 years old
+
+```{r, fig.width=8, fig.height=9}
+age_cat_function(dat_swab_subset_base, age_category = "5-11 yr")
+
+```
+
+### 12-17 years old
+
+```{r, fig.width=8, fig.height=9}
+age_cat_function(dat_swab_subset_base, age_category = "12-17 yr")
+
+```
+
+### 18-49 years old
+
+```{r, fig.width=8, fig.height=9}
+age_cat_function(dat_swab_subset_base, age_category = "18-49 yr")
+
+```
+
+## Task 5
+
+
+```{r}
+### Function
+
+# Extract each illness episode for each pathogen type. A new illness episode is defined as a positive swab that is at least washout_period days after the last positive swab (if applicable).
+# Uses the AMR::get_episode function (https://msberends.github.io/AMR/reference/get_episode.html)
+
+### THIS FUNCTION CAN BE RUN ON EVERYTHING EXCEPT FOR Flu, COVID, RSV
+get_illness_episode <- function(ptid_i,
+                                illness_j, 
+                                case_free_days,
+                                washout_period){
+  # browser()
+  
+  # Extract all the positive and OA SX eligible swabs for a specific patient and illness of interest
+  positive_swabs <- 
+    dat_swab_minimum_oa_sx |>
+    filter(ptid == ptid_i, .data[[illness_j]] == 1) |>
+    arrange(swab_dt) 
+  
+  # If there is at least one positive swab for that illness and ptid... define the illness episodes (otherwise, don't output anything because the participant did not have any illness episodes for that illness)
+  if (nrow(positive_swabs) >= 1){
+    
+  illness_episode_n <- 
+    # Define illness episodes using some case-free period (meaning no positive tests within a certain time frame, e.g. 2 weeks)
+    AMR::get_episode(positive_swabs$swab_dt, case_free_days = case_free_days)  
+  
+  # Create a data frame with swab dates and episode numbers
+  out <- 
+    data.frame(positive_swabs, illness_episode_n) |>  
+    # Group by participant and episode [only working with one illness and ptid at a time]
+    group_by(illness_episode_n) |>  
+  reframe(
+    illness_start_dt = min(swab_dt),  # Start date of the illness episode
+    illness_last_pos_swab_dt = max(swab_dt),  # Last positive swab date
+    illness_washout_end_dt = illness_last_pos_swab_dt + days(washout_period),  # Keep track of the illness "end" date
+    illness_positivity_length_days = difftime(illness_last_pos_swab_dt, illness_start_dt, unit="days") # compute the length of positivity for each illness episodes
+  ) |> 
+    group_by(illness_episode_n) |>
+  mutate(ptid = ptid_i, illness = illness_j) |>  # Add participant ID and illness name so we can stack all these rows together
+  select(ptid, illness, everything()) |>  # Reorganize columns
+    # keep only the first column for each illness number (all columns are constant so doesn't matter)
+  slice(1L) |>
+  ungroup() 
+  
+  return(out)
+  
+  }
+
+}
+```
+
+
+### 
+```{r}
+ptids <- dat_swab_minimum_oa_sx |> distinct(ptid) |> pull(ptid)
+illness_cols <- dat_swab_minimum_oa_sx |> select(ends_with("_pos")) |> names()
+ptid_illness_grid <-  expand.grid(ptid_i = ptids, illness_j = illness_cols) |>
+  mutate(illness_j = as.character(illness_j))
+
+# map across all the patients and individual illnesses to get one all the individual illness episodes
+# tictoc::tic()
+# all_illness_episodes_mapped <- future_map2_dfr(ptid_illness_grid$ptid_i, ptid_illness_grid$illness_j,
+#          ~get_illness_episode(.x, .y, case_free_days = 14, washout_period = 14))
+# tictoc::toc() # takes 132 seconds without parallelization, 25 seconds with
+
+```
+
+
+
+
+
+
+```{r}
+tictoc::tic()
+all_illness_episodes_mapped_14 <- future_map2_dfr(
+  ptid_illness_grid$ptid_i, ptid_illness_grid$illness_j,
+  ~get_illness_episode(.x, .y, case_free_days = 14, washout_period = 14)
+)
+tictoc::toc()
+
+tictoc::tic()
+all_illness_episodes_mapped_21 <- future_map2_dfr(
+  ptid_illness_grid$ptid_i, ptid_illness_grid$illness_j,
+  ~get_illness_episode(.x, .y, case_free_days = 21, washout_period = 14)
+)
+tictoc::toc()
+
+tictoc::tic()
+all_illness_episodes_mapped_28 <- future_map2_dfr(
+  ptid_illness_grid$ptid_i, ptid_illness_grid$illness_j,
+  ~get_illness_episode(.x, .y, case_free_days = 28, washout_period = 14)
+)
+tictoc::toc()
+
+
+saveRDS(all_illness_episodes_mapped_14, here::here("data/derived/all_illness_episodes_mapped_14.rds"))
+saveRDS(all_illness_episodes_mapped_21, here::here("data/derived/all_illness_episodes_mapped_21.rds"))
+saveRDS(all_illness_episodes_mapped_28, here::here("data/derived/all_illness_episodes_mapped_28.rds"))
+```
+
+# Add in relevant columns after mapping
+
+```{r }
+all_illness_episodes_14 <-
+  all_illness_episodes_mapped_14 |>
+  group_by(ptid) |>
+  arrange(illness_start_dt) |>
+  mutate(any_episode_n = row_number()) |>
+  ungroup() |>
+  left_join(base_ids |> select(ptid, age, age_cat)) |>
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  )) |>
+  group_by(illness_collapsed) |>
+  mutate(episode_collapsed_n = row_number()) |>
+  ungroup() |>
+  mutate(case_free_days = 14)
+
+all_illness_episodes_21 <-
+  all_illness_episodes_mapped_21 |>
+  group_by(ptid) |>
+  arrange(illness_start_dt) |>
+  mutate(any_episode_n = row_number()) |>
+  ungroup() |>
+  left_join(base_ids |> select(ptid, age, age_cat)) |>
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  )) |>
+  group_by(illness_collapsed) |>
+  mutate(episode_collapsed_n = row_number()) |>
+  ungroup() |>
+  mutate(case_free_days = 21)
+
+all_illness_episodes_28 <-
+  all_illness_episodes_mapped_28 |>
+  group_by(ptid) |>
+  arrange(illness_start_dt) |>
+  mutate(any_episode_n = row_number()) |>
+  ungroup() |>
+  left_join(base_ids |> select(ptid, age, age_cat)) |>
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  )) |>
+  group_by(illness_collapsed) |>
+  mutate(episode_collapsed_n = row_number()) |>
+  ungroup() |>
+  mutate(case_free_days = 28)
+
+all_illness_episodes_combined <- bind_rows(
+  all_illness_episodes_14,
+  all_illness_episodes_21,
+  all_illness_episodes_28
+)
+```
+
+## Initial descriptives
+
+### Total number of illnesses inclusive of any individual illness
+
+```{r}
+all_illness_episodes_mapped_14 |>
+  select(illness, illness_positivity_length_days) |>
+  tbl_summary( by = illness, type = all_continuous() ~ "continuous2", statistic = all_continuous() ~ c( "{median} ({p25}, {p75})", "{mean} ({sd})" ) ) |>
+  
+  add_overall()
+
+```
+
+```{r}
+all_illness_episodes_mapped_14 |>
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  )) |>
+  select(illness_collapsed, illness_positivity_length_days) |>
+  tbl_summary( by = illness_collapsed, type = all_continuous() ~ "continuous2", statistic = all_continuous() ~ c( "{median} ({p25}, {p75})", "{mean} ({sd})" ) ) |>
+  add_overall()
+
+```
+
+
+```{r}
+all_illness_episodes_mapped_28 |>
+  select(illness, illness_positivity_length_days) |>
+  tbl_summary( by = illness, type = all_continuous() ~ "continuous2", statistic = all_continuous() ~ c( "{median} ({p25}, {p75})", "{mean} ({sd})" ) ) |>
+  add_overall()
+```
+
+```{r}
+all_illness_episodes_mapped_28 |>
+  select(illness, illness_positivity_length_days) |>
+  tbl_summary( by = illness, type = all_continuous() ~ "continuous2", statistic = all_continuous() ~ c( "{median} ({p25}, {p75})", "{mean} ({sd})" ) ) |>
+  add_overall()
+```
+
+
+
+# Task 6 {.tabset}
+
+## Function to create secondary infections (parameterized by dataset)
+
+
+```{r}
+# for all of the patient illness episodes, designate that infection as "primary" and all the rest as "secondary"
+# takes `data` so we can run it on the 14, 21, and 28 case-free-day episode datasets
+extract_secondary_infections <- function(ptid_i, patient_episode_number, data){
+  
+  # Call a given illness episode the primary pathogen
+  primary_pathogen_initiate <-
+    data |>
+    filter(ptid == ptid_i, any_episode_n == patient_episode_number) |> # extract a single (individual) illness episode
+    # rename the illness columns for this current episode to be the "primary pathogen"
+    rename_with(~paste0("primary_pathogen_", .x),
+                illness:illness_collapsed)
+  
+  possible_secondary_pathogens <-
+    data |>
+    # want to add all the episodes for that patient that are NOT the current patient episode number
+                filter(ptid == ptid_i, any_episode_n != patient_episode_number) |>
+         select(ptid, illness:illness_positivity_length_days,
+                illness_collapsed) |>
+     # clarify via naming that all these newly added illness columns are potential secondary illness episodes
+    rename_with(~paste0("secondary_pathogen_", .x),
+                illness:illness_collapsed)
+                
+  
+  out <-
+    # take that "primary" pathogen, and...
+    primary_pathogen_initiate |>
+    # add all the illness episodes in
+    left_join(possible_secondary_pathogens,
+              by = "ptid"
+                ) |>
+    # calculate the difference between the primary pathogen and (proposed) secondary infection
+    mutate(days_primary_to_secondary_pathogen =
+             difftime(
+                      secondary_pathogen_illness_start_dt,
+                      primary_pathogen_illness_start_dt,
+                      unit="days"),
+           # if there's no days in between, this is a secondary infection
+           codetection = days_primary_to_secondary_pathogen == 0) |>
+    # we don't care about swabs that are before the primary pathogen
+    filter(days_primary_to_secondary_pathogen >= 0, 
+           # Restrict here so we don't see conflicting numbers in the pathogens
+           days_primary_to_secondary_pathogen <= 180
+           )  
+  
+  if(nrow(out) > 0){
+    return(out)
+  }
+  else{
+    # if no secondary infections associated with the primary infection, just return the primary infections
+    return(primary_pathogen_initiate)
+    }
+}
+```
+
+## Function to build the one-row-per-primary-infection dataset
+
+```{r}
+build_primary_one_row_secondary_each_col <- function(illness_episodes){
+  
+  all_secondary_infections_tmp <- future_map2_dfr(illness_episodes$ptid,
+                                                  illness_episodes$any_episode_n,
+                                                  ~extract_secondary_infections(.x, .y, data = illness_episodes))
+  
+  # Add additional summary information to the secondary infections
+  all_secondary_infections <-
+    all_secondary_infections_tmp |>
+    # first, make day thresholds to check for illnesses. these are just dummy variables so we can "map" across them using mutate(across(...))
+    mutate(days_7 = 7,
+           days_14 = 14,
+           days_30 = 30,
+           days_60 = 60,
+           days_90 = 90,
+           days_180 = 180,
+           # then, create indicator columns for whether the days_primary_to_secondary pathogen is within a certain number of days using each of these "days" thresholds
+           across(
+             days_7:days_180,
+             ~ case_when(
+               days_primary_to_secondary_pathogen <= .x & codetection == FALSE ~ TRUE,
+               TRUE ~ FALSE
+             ),
+             .names = "secondary_pathogen_in_{.col}"
+           )
+    ) |>
+    select(-(days_7:days_180)) |>
+    # if NA for codetection, it should be F, because there was no secondary infection detected for that primary pathogen
+    replace_na(list(codetection = FALSE)) |>
+    ### If there is a secondary pathogen within X days, make this column the name of the secondary illness. If not, just NA.
+    mutate(across(
+      starts_with("secondary_pathogen_in_days_"),
+      ~ if_else(.x, secondary_pathogen_illness_collapsed, NA_character_),
+      .names = "{.col}_illness"
+    )
+    ) |>
+    labelled::set_variable_labels(
+      secondary_pathogen_in_days_7	= "Secondary illness developed within 7 days",
+      secondary_pathogen_in_days_14	= "Secondary illness developed within 14 days",
+      secondary_pathogen_in_days_30	= "Secondary illness developed within 30 days",
+      secondary_pathogen_in_days_60	= "Secondary illness developed within 60 days",
+      secondary_pathogen_in_days_90	= "Secondary illness developed within 90 days",
+      secondary_pathogen_in_days_180	= "Secondary illness developed within 180 days",
+      
+      secondary_pathogen_in_days_7_illness	= "Type of secondary illness developed within 7 days",
+      secondary_pathogen_in_days_14_illness	= "Type of secondary illness developed within 14 days",
+      secondary_pathogen_in_days_30_illness	= "Type of secondary illness developed within 30 days",
+      secondary_pathogen_in_days_60_illness	= "Type of secondary illness developed within 60 days",
+      secondary_pathogen_in_days_90_illness	= "Type of secondary illness developed within 90 days",
+      secondary_pathogen_in_days_180_illness	= "Type of secondary illness developed within 180 days"
+    ) |>
+    arrange(ptid, primary_pathogen_illness_collapsed, primary_pathogen_illness_start_dt)
+  
+  # Now we only want one row for each primary infection, no matter how many secondary infections there are
+  primary_one_row_secondary <-
+    all_secondary_infections |>
+    group_by(ptid,
+             primary_pathogen_illness,
+             primary_pathogen_illness_start_dt,
+             primary_pathogen_illness_last_pos_swab_dt,
+             primary_pathogen_illness_washout_end_dt,
+             primary_pathogen_illness_positivity_length_days,
+             primary_pathogen_age,
+             primary_pathogen_illness_collapsed,
+             primary_pathogen_any_episode_n,
+             primary_pathogen_illness_episode_n
+    ) |>
+    summarize(
+      secondary_pathogen_in_days_7_sum = sum(secondary_pathogen_in_days_7),
+      secondary_pathogen_in_days_7_illness = paste(
+        na.omit(secondary_pathogen_in_days_7_illness),
+        collapse = ", "
+      ),
+      
+      secondary_pathogen_in_days_14_sum = sum(secondary_pathogen_in_days_14),
+      secondary_pathogen_in_days_14_illness = paste(
+        na.omit(secondary_pathogen_in_days_14_illness),
+        collapse = ", "
+      ),
+      
+      secondary_pathogen_in_days_30_sum = sum(secondary_pathogen_in_days_30),
+      secondary_pathogen_in_days_30_illness = paste(
+        na.omit(secondary_pathogen_in_days_30_illness),
+        collapse = ", "
+      ),
+      
+      secondary_pathogen_in_days_60_sum = sum(secondary_pathogen_in_days_60),
+      secondary_pathogen_in_days_60_illness = paste(
+        na.omit(secondary_pathogen_in_days_60_illness),
+        collapse = ", "
+      ),
+      
+      secondary_pathogen_in_days_90_sum = sum(secondary_pathogen_in_days_90),
+      secondary_pathogen_in_days_90_illness = paste(
+        na.omit(secondary_pathogen_in_days_90_illness),
+        collapse = ", "
+      ),
+      
+      secondary_pathogen_in_days_180_sum = sum(secondary_pathogen_in_days_180),
+      secondary_pathogen_in_days_180_illness = paste(
+        na.omit(secondary_pathogen_in_days_180_illness),
+        collapse = ", "
+      ),
+      
+      .groups = "drop"
+    )
+  
+  # Make one column per possible secondary pathogen with an indicator of whether the primary pathogen had that pathogen
+  primary_one_row_secondary_each_col <-
+    all_secondary_infections |>
+    filter(codetection == F) |>
+    # 1. Pivot *long* across all the windows
+    pivot_longer(
+      cols = matches("^secondary_pathogen_in_days_\\d+_illness$"),
+      names_to = c("window"),
+      names_pattern = "secondary_pathogen_in_(days_\\d+)_illness",
+      values_to = "pathogen"
+    ) |>
+    # remove rows where pathogen is NA
+    filter(!is.na(pathogen)) |>
+    mutate(value = 1) |>
+    # 2. Pivot *wide* to make pathogen × window columns
+    pivot_wider(
+      id_cols = c(ptid, starts_with("primary_")),
+      names_from = c(window, pathogen),
+      names_sep = "_",
+      names_prefix = "secondary_pathogen_illness_",
+      values_from = value,
+      values_fn = max,
+      values_fill = 0
+    ) |>
+    # Add back in all the primary infections with no secondary infection
+    right_join(primary_one_row_secondary |> select(ptid, starts_with("primary_"))) |>
+    # then replace all the missing values with 0
+    mutate(across(starts_with("secondary_pathogen_illness"),
+                  ~ replace_na(., 0))) |>
+    arrange(ptid, primary_pathogen_illness_start_dt) |>
+    # Add in N for each time window (N=number of illnesses) by summing all the indicator columns
+    mutate(secondary_pathogen_illness_days_7_N = rowSums(across(starts_with("secondary_pathogen_illness_days_7_"))),
+           secondary_pathogen_illness_days_14_N = rowSums(across(starts_with("secondary_pathogen_illness_days_14_"))),
+           secondary_pathogen_illness_days_30_N = rowSums(across(starts_with("secondary_pathogen_illness_days_30_"))),
+           secondary_pathogen_illness_days_60_N = rowSums(across(starts_with("secondary_pathogen_illness_days_60_"))),
+           secondary_pathogen_illness_days_90_N = rowSums(across(starts_with("secondary_pathogen_illness_days_90_"))),
+           secondary_pathogen_illness_days_180_N = rowSums(across(starts_with("secondary_pathogen_illness_days_180_"))),
+    )
+  
+  return(primary_one_row_secondary_each_col)
+}
+```
+
+## Run for each case-free day interval
+
+```{r}
+tictoc::tic()
+primary_one_row_secondary_each_col_14 <-
+  build_primary_one_row_secondary_each_col(all_illness_episodes_14)
+tictoc::toc()
+
+tictoc::tic()
+primary_one_row_secondary_each_col_21 <-
+  build_primary_one_row_secondary_each_col(all_illness_episodes_21)
+tictoc::toc()
+
+tictoc::tic()
+primary_one_row_secondary_each_col_28 <-
+  build_primary_one_row_secondary_each_col(all_illness_episodes_28)
+tictoc::toc()
+```
+
+```{r}
+primary_one_row_secondary_each_col_combined <- bind_rows(
+  primary_one_row_secondary_each_col_14 |> mutate(case_free_days = 14),
+  primary_one_row_secondary_each_col_21 |> mutate(case_free_days = 21),
+  primary_one_row_secondary_each_col_28 |> mutate(case_free_days = 28)
+)
+```
+
+```{r}
+saveRDS(primary_one_row_secondary_each_col_14, here::here("data/derived/primary_one_row_secondary_each_col_14.rds"))
+saveRDS(primary_one_row_secondary_each_col_21, here::here("data/derived/primary_one_row_secondary_each_col_21.rds"))
+saveRDS(primary_one_row_secondary_each_col_28, here::here("data/derived/primary_one_row_secondary_each_col_28.rds"))
+```
+
