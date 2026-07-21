@@ -276,7 +276,7 @@ base_ids <- dat_dem_enrl |>
                                      TRUE ~ house_children
                                      )
          ) |>
-    select(ptid, household_id, censoring_time, age, age_cat, sex, hh_income_cat, hh_members_cat, attends_dsj, hh_children_cat) 
+    select(ptid, household_id, enrolled_date, censoring_time, age, age_cat, sex, hh_income_cat, hh_members_cat, attends_dsj, hh_children_cat) 
 ```
 
 
@@ -377,9 +377,9 @@ dat_swab_minimum <-
                               T ~ 0),
          
          # HPIV
-         hpiv_1or2_pos = case_when(oa_hpiv1_hpiv2 %in% 1:2 ~ 1,
+         oa_hpiv_1or2_pos = case_when(oa_hpiv1_hpiv2 %in% 1:2 ~ 1,
                                 TRUE ~ 0),
-         hpiv_3or4_pos = case_when(oa_hpiv3_hpiv4 %in% 1:2 ~ 1,
+         oa_hpiv_3or4_pos = case_when(oa_hpiv3_hpiv4 %in% 1:2 ~ 1,
                                 TRUE ~ 0),
          
          # RHINOVIRUS
@@ -409,14 +409,48 @@ dat_swab_minimum <-
   inner_join(dat_dem_enrl |> select(ptid, dob, age_at_study_start))
   
 
-write_rds(dat_swab_minimum, here::here("data/derived/flat_files/dat_swab_minimum.rds"))
-
 # For many of the viruses, we only care about the OA Sx or pre sx eligible swabs
 dat_swab_minimum_oa_sx <- dat_swab_minimum |> filter(oa_elig_sx == 1 |
                                                      oa_elig_presx == 1)
+
+dat_swab_minimum_collapsed <- dat_swab_minimum |>
+  mutate(
+         # RSV
+         oa_rsv_pos = case_when(oa_rsv_a_pos == 1 ~ 1,
+                                oa_rsv_b_pos == 1 ~ 1,
+                             TRUE ~ 0),
+
+         # FLU
+         oa_flu_pos = case_when(oa_flu_a_h1_pos == 1 ~ 1,
+                                oa_flu_a_h3_pos == 1 ~ 1,
+                                oa_flu_a_noh1h3_pos == 1 ~ 1,
+                                oa_flu_b_pos == 1 ~ 1,
+                                TRUE ~ 0),
+         
+         # EV - Enterovirus
+          oa_ev_pos = case_when(oa_ev_d68_pos == 1 ~ 1,
+                                oa_ev_pan_pos == 1 ~ 1,
+                            TRUE ~ 0),
+         # HPIV
+         oa_hpiv_pos = case_when(oa_hpiv_1or2_pos == 1 ~ 1,
+                              oa_hpiv_3or4_pos == 1 ~ 1,
+                              TRUE ~ 0),
+  
+        # HCOV
+         oa_hcov_pos = case_when(oa_hcov_nl63_pos == 1 ~ 1,
+                                 oa_hcov_229e_pos == 1 ~ 1,
+                                 oa_hcov_hku1_pos == 1 ~ 1,
+                                 oa_hcov_oc43_pos == 1 ~ 1,
+                                 TRUE ~ 0)
+        ) |>
+  select(-oa_hcov_nl63_pos, -oa_hcov_229e_pos, -oa_hcov_hku1_pos, -oa_hcov_oc43_pos,
+         -oa_hpiv_1or2_pos, -oa_hpiv_3or4_pos,
+         -oa_ev_d68_pos, -oa_ev_pan_pos, -oa_flu_a_h1_pos, -oa_flu_a_h3_pos, -oa_flu_a_noh1h3_pos, -oa_flu_b_pos,
+         -oa_rsv_a_pos, -oa_rsv_b_pos)
+  
 ```
 
-```{r}
+```{r eval=F}
 deid_lookup <- dat_swab_minimum |>
   distinct(ptid, age_at_study_start) |>
   # new IDs for the participant 
@@ -438,9 +472,7 @@ dat_swab_minimum_deid <-
 
 dat_swab_minimum_oa_sx_deid  <-
   dat_swab_minimum_deid |> filter(oa_elig_sx == 1 | oa_elig_presx == 1)
-```
 
-```{r}
 base_ids_deid <- 
   base_ids |>
   # first, shuffle all the columns! makes fully deidentified
@@ -471,14 +503,19 @@ base_ids_deid <-
 
 ```{r}
 saveRDS(dat_dem_enrl, here::here("data/derived/dat_dem_enrl.rds"))
+
 saveRDS(dat_swab_minimum, here::here("data/derived/dat_swab_minimum.rds"))
+
+write_rds(dat_swab_minimum_collapsed, here::here("data/derived/flat_files/dat_swab_minimum_collapsed.rds"))
+
 saveRDS(dat_swab_minimum_oa_sx, here::here("data/derived/dat_swab_minimum_oa_sx.rds"))
+
 saveRDS(base_ids, here::here("data/derived/base_ids.rds"))
 ```
 
 ## Deidentified data for Bethany and Ayisha
 
-```{r}
+```{r eval=F}
 saveRDS(dat_swab_minimum_deid, here::here("data/derived/deid/dat_swab_minimum_deid.rds"))
 saveRDS(dat_swab_minimum_oa_sx_deid, here::here("data/derived/deid/dat_swab_minimum_oa_sx_deid.rds"))
 saveRDS(base_ids_deid, here::here("data/derived/deid/base_ids_deid.rds"))

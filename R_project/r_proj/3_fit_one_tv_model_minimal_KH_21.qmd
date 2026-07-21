@@ -7,6 +7,7 @@ format:
     df_print: kable
     toc: true
     toc-depth: 3
+    embed-resources: true
 editor: visual
 ---
 
@@ -1263,12 +1264,17 @@ p <- dat_forest |>
     ),
 
     panel.spacing.x = unit(1.2, "lines"),
-    panel.spacing.y = unit(0.5, "lines")
-  )
+    panel.spacing.y = unit(0.5, "lines")) + 
+  guides(color = guide_legend(ncol = 3),
+         shape = guide_legend(ncol = 3))
 p
 
-ggsave("data/forest_plot_3col.pdf",width=7.5, height=6)
-ggsave("data/forest_plot_3col.png",width=7.5, height=6)
+
+
+ggsave(here::here("output/AB/forest_plot_3col_21.png"),width=7.5, height=6)
+# 
+# ggsave("data/forest_plot_3col.pdf",width=7.5, height=6)
+# ggsave("data/forest_plot_3col.png",width=7.5, height=6)
 
 
 ```
