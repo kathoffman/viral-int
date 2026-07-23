@@ -28,9 +28,7 @@ Although the baseline hazard function $\lambda_0(t)$ is unspecified, we are assu
 
 Assuming the outcome for participant $i$ at time point $j$ is distributed according to a Poisson regression with mean $\mu_{ij}$.
 
-$$Y_{ij} \sim \mathrm{Poisson}(\mu_{ij})$$
-where $\mu_{ij}$ is,
-$$\mu_{ij} = t_{ij}\lambda_{ij}$$
+$$Y_{ij} \sim \mathrm{Poisson}(\mu_{ij})$$ where $\mu_{ij}$ is, $$\mu_{ij} = t_{ij}\lambda_{ij}$$
 
 ### Options for parameterizing:
 

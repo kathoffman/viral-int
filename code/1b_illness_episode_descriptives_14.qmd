@@ -1,0 +1,302 @@
+---
+title: "14 day washout period"
+format:
+  html:
+    code-fold: true
+    code-summary: "Show code"
+    df_print: kable
+    toc: true
+    toc-depth: 3
+editor: source
+---
+
+## Setup
+
+```{r}
+knitr::opts_chunk$set(echo = T, warning=F, message=F)
+
+wd <- "data/derived"
+
+filename_in <- "all_illness_episodes_mapped_14.rds"
+filename_out <- "primary_one_row_secondary_each_col_14.rds"
+```
+
+```{r}
+pacman::p_load(tidyverse,
+               lubridate,
+               data.table,
+               RCurl, 
+               conflicted, # Handles naming conflicts between packages
+               waldo, 
+               arsenal,  # Useful for testing, comparison, and data wrangling
+               survival, 
+               survminer, # Used for survival analysis and plotting
+               janitor, 
+               GGally,     # Used for data cleaning and visualization
+               # tidylog,
+               sas7bdat, # Log transformations and SAS file support
+               gt,
+               gtsummary, # Used for summarizing data and creating tables
+               furrr,  
+               tidylog,
+               future,            # Parallelization
+               gee, broom)          # Generalized estimating equations and tidying model results
+
+plan(multisession) # Parallelization via future setup
+
+# Ensure that the `dplyr::filter` function is preferred in case of conflicts
+conflicts_prefer(dplyr::filter)
+
+# Resolving conflicts by prioritizing `tidylog` functions for logging transformations
+conflict_prefer_all("tidylog")
+
+set.seed(7)
+```
+
+# Load in data
+
+```{r}
+# First enrollment
+study_start <- as.Date("2022-06-10")
+study_end <- as.Date("2024-03-31")
+```
+
+
+```{r}
+base_ids <- read_rds(here::here(wd, "base_ids.rds"))
+dat_swab_minimum <- read_rds(here::here(wd, "dat_swab_minimum.rds"))
+dat_swab_minimum_oa_sx <- read_rds(here::here(wd, "dat_swab_minimum_oa_sx.rds"))
+
+all_illness_episodes_mapped <- read_rds(here::here(wd, filename_in))
+```
+
+# Add in relevant columns after mapping
+
+```{r }
+all_illness_episodes <-
+  all_illness_episodes_mapped |>
+  # add the any_episode_n (1:number of illness episodes)
+  group_by(ptid) |>
+  arrange(illness_start_dt) |>
+  mutate(any_episode_n = row_number()) |>
+  ungroup() |>
+  # add in relevant demographic variables for creating tables (for now, just age)
+  left_join(base_ids |> select(ptid, age, age_cat)) |>
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  )) |>
+  group_by(illness_collapsed) |>
+  # this episode n is agnostic to what strain of virus. for example, for flu: flu_a episode 1 would be episode 1, flu_b episode 1 that is after flu_a episode 1 would be considered episode 2
+  mutate(episode_collapsed_n = row_number()) |>
+  ungroup()
+
+# Vector of all the collapsed illness categories (e.g. flu, rsv)
+illnesses_collapsed <- all_illness_episodes |>
+  distinct(illness_collapsed) |>
+  pull(illness_collapsed)
+```
+
+## Initial descriptives
+
+### Total number of illnesses inclusive of any individual illness
+
+```{r}
+all_illness_episodes |> count()
+```
+
+### Total number of illness episodes for each individual illness
+
+```{r}
+all_illness_episodes |>
+  count(illness) |>
+  gt() |>
+  tab_header("Total number of illness episodes")
+```
+
+### Total number of illness episodes for each illness (collapsing multiple episodes)
+
+```{r}
+all_illness_episodes |>
+  count(illness_collapsed) |>
+  gt() |>
+  tab_header("Total number of illness episodes")
+```
+
+### Number of participants with at least one illness episode for each individual illness
+
+```{r}
+all_illness_episodes |>
+  distinct(ptid, illness) |>
+  count(illness) |>
+  gt() |>
+  tab_header("Total number of participant with at least one illness episode")
+```
+
+### Number of participants with at least one illness episode for each (collapsed) illness
+
+```{r}
+all_illness_episodes |>
+  distinct(ptid, illness_collapsed) |>
+  count(illness_collapsed) |>
+  gt() |>
+  tab_header("Total number of participant with at least one illness episode")
+```
+
+### Number of illness episode breakdowns
+
+```{r}
+all_illness_episodes |>
+  group_by(ptid, illness) |>
+  summarize(sum_specific_illness_episodes = max(illness_episode_n)) |>
+  ungroup() |>
+  distinct(ptid, illness, sum_specific_illness_episodes) |>
+  count(illness, sum_specific_illness_episodes) |>
+  arrange(illness, sum_specific_illness_episodes) |>
+  group_by(illness) |>
+  gt() |>
+  tab_header("Counts of participants with X number of illness episodes for each illness")
+```
+
+### Number of collapsed illness episode breakdowns
+
+```{r}
+all_illness_episodes |>
+  group_by(ptid, illness_collapsed) |>
+  add_count() |>
+  ungroup() |>
+  distinct(ptid, illness_collapsed, n) |>
+  rename(sum_specific_illness_episodes = n) |>
+  count(illness_collapsed, sum_specific_illness_episodes) |>
+  arrange(illness_collapsed, sum_specific_illness_episodes) |>
+  group_by(illness_collapsed) |>
+  gt() |>
+  tab_header("Counts of participants with X number of illness episodes for each illness")
+```
+
+### Length between illness episodes for consecutive illness episodes
+
+```{r}
+days_distribution <-
+  all_illness_episodes |>
+  group_by(ptid, illness) |>
+  arrange(ptid, illness, illness_start_dt) |>
+  mutate(last_illness_last_pos_swab_dt = dplyr::lag(illness_last_pos_swab_dt)) |>
+  filter(illness_episode_n > 1) |>
+  mutate(days_since_last_episode = difftime(illness_start_dt, last_illness_last_pos_swab_dt, unit="days"))
+
+days_distribution |>
+  group_by(illness) |>
+  summarize(mean_days_between_multiple_episodes = as.numeric(mean(days_since_last_episode)),
+            median_days_between_multiple_episodes = as.numeric(median(days_since_last_episode)),
+            min_days_between_multiple_episodes = as.numeric(min(days_since_last_episode)),
+            tenth_perc_days_between_multiple_episodes = as.numeric(quantile(days_since_last_episode, 0.1))
+            ) |>
+  gt() |>
+  fmt_number(decimals = 1)
+```
+
+### Distribution of days between consecutive illness episodes
+
+```{r}
+days_distribution |>
+  ggplot(aes(days_since_last_episode)) +
+    geom_vline(xintercept = 21, linetype = "dashed", size=.2) +
+      geom_vline(xintercept = 14, linetype = "dashed", size=.2) +
+  geom_histogram(fill = "blue", binwidth=1) +
+  facet_wrap(~illness, scale="free_y") +
+  theme_bw() +
+  labs(x = "Days from last positive swab of illness episode K to first positive swab of illness episode K+1", y = "Count", title = "Distribution of days between consecutive illness episodes",
+       subtitle = "Dashed vertical line at 14 and 21 days; x-axis truncated at 60 days") +
+  coord_cartesian(xlim = c(0,60))
+```
+
+### Study which participants are getting another virus right away
+
+#### Adenovirus
+
+```{r}
+days_distribution |>
+  filter(illness == "oa_adv_pos") |>
+  filter(days_since_last_episode < 30)  |>
+  group_by(ptid) |>
+  select(ptid, age, everything())
+```
+
+### Age at study start and total number of individual illness episodes
+
+```{r}
+all_illness_episodes |>
+  # only want to count up unique illnesses, i.e. don't double count all the flus
+  # filter(illness %in% unique_illlnesses_key$illness) |>
+  group_by(ptid,  age, illness) |>
+  # first, count up the number of illness episodes for each illness
+  summarize(sum_specific_illness_episodes = max(illness_episode_n)) |>
+  ungroup() |>
+  group_by(ptid, age) |>
+  # then, sum the number of illness episodes for each illness
+  summarize(sum_all_illness_episodes = sum(sum_specific_illness_episodes)) |>
+  right_join(base_ids |> select(ptid, age, age_cat)) |>
+  replace_na(list(sum_all_illness_episodes = 0)) |>
+  ggplot(aes(age, sum_all_illness_episodes)) +
+  geom_jitter(height=.1, alpha=.5, size=.5) +
+  theme_bw() +
+  labs(x = "Age at study start (June 10, 2022)", y = "Total number of illness episodes")
+```
+
+## Total number of illness episodes
+
+```{r}
+all_illness_episodes |>
+  # only want to count up unique illnesses, i.e. don't double count all the flus
+  # filter(illness %in% unique_illlnesses_key$illness) |>
+  group_by(ptid, illness) |>
+  # first, count up the number of illness episodes for each illness
+  summarize(sum_specific_illness_episodes = max(illness_episode_n)) |>
+  ungroup() |>
+  group_by(ptid) |>
+  # then, sum the number of illness episodes for each illness
+  summarize(sum_all_illness_episodes = sum(sum_specific_illness_episodes)) |>
+  ungroup() |>
+  count(sum_all_illness_episodes) |>
+  gt() |>
+  tab_header("Counts of participants with X number of illness episodes for any illness")
+```
+
+### Investigate participants with very high number of illness episodes
+
+Note that these are all young children -- and the age is calculated from June 10, 2022 -- not their enrollment date. Negative ages possible.
+
+```{r}
+# pull the patient ids with a ton of episodes
+ptids_high_n_episodes <-
+  all_illness_episodes |>
+  # only want to count up unique illnesses, i.e. don't double count all the flus
+  # filter(illness %in% unique_illlnesses_key$illness) |>
+  group_by(ptid, illness) |>
+  # first, count up the number of illness episodes for each illness
+  summarize(sum_specific_illness_episodes = max(illness_episode_n)) |>
+  ungroup() |>
+  group_by(ptid) |>
+  # then, sum the number of illness episodes for each illness
+  summarize(sum_all_illness_episodes = sum(sum_specific_illness_episodes)) |>
+  ungroup() |>
+  filter(sum_all_illness_episodes > 15) |>
+  pull(ptid)
+
+all_illness_episodes |>
+   filter(ptid %in% ptids_high_n_episodes)  |>
+  # filter(illness %in% unique_illlnesses_key$illness) |>
+  arrange(ptid) |>
+  group_by(ptid) |>
+  gt() |>
+  opt_table_font(size = 10) |>
+  opt_vertical_padding(scale = 0.25)
+```

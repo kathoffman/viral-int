@@ -12,7 +12,6 @@ set.seed(7)
 library(tidyverse)
 ```
 
-
 Swabs (rawest), illness episodes (intermediate), Cox dataset (final)
 
 ```{r}
@@ -113,5 +112,3 @@ tmerge(data1 = tmp1,
 
 tmp3 <- make_intermediate_tv_data("EV", 7)
 ```
-
-

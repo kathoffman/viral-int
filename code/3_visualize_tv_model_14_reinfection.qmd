@@ -1,0 +1,620 @@
+---
+title: "14 day washout, reinfection, no enrollment washout"
+format:
+  html:
+    code-fold: true
+    code-summary: "Show code"
+    df_print: kable
+    toc: true
+    toc-depth: 3
+editor: visual
+---
+
+## Settings and libraries
+
+```{r}
+knitr::opts_chunk$set(echo = T, warning=F, message=F)
+```
+
+```{r message=F, warning=F}
+pacman::p_load(tidyverse,
+               lubridate,
+               data.table,
+               RCurl, 
+               conflicted, # Handles naming conflicts between packages
+               waldo, 
+               arsenal,  # Useful for testing, comparison, and data wrangling
+               survival, 
+               survminer, # Used for survival analysis and plotting
+               janitor, 
+               GGally,     # Used for data cleaning and visualization
+               # tidylog,
+               sas7bdat, # Log transformations and SAS file support
+               gt,
+               gtsummary, # Used for summarizing data and creating tables
+               furrr,  
+               glmnet,
+               tictoc,
+               future,            # Parallelization
+               ggstance, # position_dodgev
+               gee, broom)          # Generalized estimating equations and tidying model results
+
+set.seed(7)
+
+plan(multisession)
+
+# Resolving conflicts by prioritizing `tidylog` functions for logging transformations
+conflict_prefer_all("tidylog")
+
+# Ensure that the `dplyr::filter` function is preferred in case of conflicts
+conflicts_prefer(dplyr::filter)
+conflicts_prefer(ggplot2::geom_errorbarh)
+```
+
+#### Load previously created datasets
+
+```{r}
+wd <- "output"
+```
+
+## Reload TV models
+
+```{r}
+results_tv_cox_first_infection <- read_rds(here::here(wd, "results_tv_cox_reinfection_14.rds"))
+```
+
+# Data cleaning for plots
+
+### Clean results for time-varying Cox models
+
+#### First infection
+
+```{r}
+coef_df_first_infection <- map2_dfr(
+  results_tv_cox_first_infection,
+  names(results_tv_cox_first_infection),
+  \(fit, outcome_name){
+
+    n_events <- fit$nevent
+
+    tidy(fit, exponentiate = TRUE, conf.int = TRUE) |>
+      filter(term != "(Intercept)") |>
+      mutate(
+        outcome = outcome_name,
+        n_events = n_events,
+        exposure_type = case_when(
+          str_detect(term, "^primary_within_") ~
+            str_remove(term, "^primary_within_[0-9]+d_"),
+          TRUE ~ "Baseline covariates"
+        )
+      )
+  }
+) |>
+  mutate(hazard_ratio = estimate)
+```
+
+# Make outcome and exposure labels for plotting
+
+```{r fig.height = 8}
+exposure_labels <-
+  data.frame(
+    exposure_type = unique(coef_df_first_infection$exposure_type)
+  ) |>
+  mutate(exposure_label = case_when(
+    exposure_type == "rv" ~ "Rhinovirus",
+    exposure_type == "sc2" ~ "SARS-CoV-2",
+    exposure_type == "hmpv" ~ "HMPV",
+    exposure_type == "ev" ~ "Enterovirus",
+    exposure_type == "flu" ~ "Influenza",
+    exposure_type == "hpiv" ~ "HPIV",
+    exposure_type == "adv" ~ "Adenovirus",
+    exposure_type == "rsv" ~ "RSV",
+    exposure_type == "hcov" ~ "H. Coronavirus",
+    TRUE ~ exposure_type
+  ))
+
+outcome_labels <- 
+  exposure_labels |>
+    mutate(outcome = toupper(exposure_type),
+           outcome_label = exposure_label) |>
+  filter(outcome != "BASELINE COVARIATES") |>
+  select(outcome, outcome_label
+         )
+```
+
+### Heatmap cleaning
+
+## Make heatmap dataframe for plotting
+
+```{r fig.height = 8}
+heat_df_first_infection <- coef_df_first_infection |>
+  mutate(
+
+    # extract window size
+    window = str_extract(term, "[0-9]+(?=d_)"),
+
+    # extract exposure pathogen
+    exposure = case_when(
+      str_detect(term, "^primary_within_") ~
+        str_remove(term, "^primary_within_[0-9]+d_"),
+      TRUE ~ "Baseline"
+    ),
+
+      # rename lag windows
+    term = case_when(
+
+      str_detect(term, "^primary_within_7d_") ~
+        "1-7",
+
+      str_detect(term, "^primary_within_14d_") ~
+        "8-14",
+
+      str_detect(term, "^primary_within_30d_") ~
+        "15-30",
+
+      str_detect(term, "^primary_within_60d_") ~
+        "31-60",
+
+      str_detect(term, "^primary_within_90d_") ~
+        "61-90",
+
+      str_detect(term, "^primary_within_180d_") ~
+        "91-180",
+
+      TRUE ~ term
+    ),
+    
+     # order windows nicely
+    term =fct_relevel(factor(term), 
+        "1-7",
+        "8-14",
+        "15-30",
+        "31-60",
+        "61-90",
+        "91-180"
+      ),
+   
+     estimate = ifelse(abs(estimate) < 1e-6, 0, estimate),
+     hazard_ratio = ifelse(abs(hazard_ratio) < 1e-6, 0, hazard_ratio)
+
+  ) |>
+  
+  left_join(exposure_labels) |>
+
+  # keep only TV exposure variables
+  filter(exposure != "Baseline") |>
+  left_join(outcome_labels) |>
+  mutate(outcome_label = paste0(outcome_label, " (n=", n_events, ")" ))
+
+max_abs <- max(abs(heat_df_first_infection$hazard_ratio), na.rm = TRUE)
+
+# breaks_seq <- round(
+#   seq(-max_abs, max_abs, length.out = 7),
+#   2
+# )
+```
+
+```{r fig.height = 6}
+
+  heat_df_first_infection |>
+ # full_join(heat_df_reinfection) |>
+  # filter(hazard_ratio < 5) |>
+ggplot(
+  aes(
+    x = term,
+    y = fct_rev(exposure_label),
+    fill = hazard_ratio
+  )
+) +
+  geom_tile(col="gray90") +
+  facet_wrap(~ outcome_label) +
+  scale_fill_gradient2(
+    low = "blue",
+    mid = "white",
+    high = "red",
+    midpoint = 1#,
+    #breaks = breaks_seq,
+    #limits = c(-max_abs, max_abs)
+  ) +
+  theme_bw() +
+  labs(
+    x = "Exposure window (days)",
+    y = "Exposure\npathogen",
+    fill = "HR",
+    title = "Hazard Ratios from Time-varying Cox Regression"
+  ) +
+  theme(
+    # facet labels
+    strip.background = element_blank(),
+    strip.text = element_text(
+      face = "bold",
+      size = 11
+    ),
+
+    # remove y-axis tick marks
+    axis.ticks.y = element_blank(),
+    
+    # larger bold title
+    plot.title = element_text(
+      face = "bold",
+      size = 14,
+      hjust = .3
+    ),
+
+    # bold axis titles
+    axis.title.x = element_text(
+      face = "bold",
+      size = 12
+    ),
+    
+    axis.text.x = element_text(
+    angle = 45,
+    hjust = 1
+    ),
+
+    axis.title.y = element_text(
+      face = "bold",
+      size = 12,
+       angle = 0,
+      vjust = 0.5,
+      hjust = 0.5
+    )
+  ) +
+    labs(caption="Reinfection, 14 case-free days, no washout")
+  
+  ggsave(here::here("output/heat_df_14_reinfection.png"), width=8, height=7)
+```
+
+```{r}
+pos <- position_dodge(width = .8)
+
+dat_forest <- 
+  coef_df_first_infection |>
+  filter(exposure_type %in% c("sc2","rsv","flu")) |>
+  mutate(exposure_pathogen = case_when( 
+     exposure_type == "sc2" ~ "SARS-CoV-2",
+         exposure_type == "flu" ~ "Influenza",
+     exposure_type == "rsv" ~ "RSV",
+TRUE ~ exposure_type
+  )) |>
+  mutate(outcome_pathogen = case_when(
+    outcome == "SC2" ~ "SARS-CoV-2",
+    outcome == "ADV" ~ "Adenovirus",
+    outcome == "FLU" ~ "Influenza",
+    outcome == "HPIV" ~ "H. Parainfluenza",
+    outcome == "HCOV" ~ "H. Coronavirus",
+    outcome == "EV" ~ "Enterovirus",
+    outcome == "RV" ~ "Rhinovirus",
+    outcome == "HMPV" ~ "H. Metapneumovirus",
+    TRUE ~ outcome
+    )) |>
+  mutate(outcome_pathogen = factor(outcome_pathogen),
+          # NEW STUFF
+    conf.high.trunc = pmin(conf.high, 5),
+    upper_exceeds = conf.high > 5) |>
+  filter(!str_detect(term, "7")) |>
+  filter(!str_detect(term, "14")) |>
+  mutate(term = str_remove_all(str_remove_all(str_remove_all(term, "_sc2"),"_flu"),"_rsv" )) |>
+  mutate(term_label = fct_relabel(
+      term,
+      ~ c(
+        "primary_within_7d"  = "1-7",
+        "primary_within_14d" = "8-14",
+        "primary_within_30d" = "15-30",
+        "primary_within_60d" = "31-60",
+        "primary_within_90d" = "61-90",
+        "primary_within_180d" = "91-180"
+      )[.x]
+    ))|>
+  mutate(term_label = fct_relevel(term_label, "15-30",
+                                  "31-60", "61-90","91-180")) 
+  #mutate(term_label = fct_rev(factor(term_label))) |>
+
+pos <- position_dodgev(height = 1)
+```
+
+### Colored forest plot
+
+```{r fig.height=6, fig.width=6}
+p <- dat_forest |>
+  ggplot(
+    aes(
+      x = hazard_ratio,
+      y = term_label,
+      color = outcome_pathogen,
+      shape = outcome_pathogen,
+      group = outcome_pathogen,
+      xmin = conf.low,
+      xmax = conf.high.trunc
+    )
+  ) +
+
+  # reference line
+  geom_vline(
+    xintercept = 1,
+    linetype = "dashed",
+    linewidth = 0.5,
+    color = "gray40"
+  ) +
+
+  # estimates + CI
+  geom_errorbarh(
+    height = 0,
+    linewidth = 1,
+    position = pos
+  ) +
+
+  geom_point(
+    position = pos,
+    size = 2.8,
+    stroke = 1
+  ) +
+
+  # facets
+  facet_grid(
+    term_label ~ exposure_pathogen,
+    switch = "y",
+    scales = "free_y"
+  ) +
+
+  # scales
+  scale_x_continuous(
+    limits = c(0, 5),
+    breaks = seq(0, 5, 1),
+    expand = expansion(mult = c(0.01, 0.03))
+  ) +
+
+  scale_shape_manual(values = c(
+    16, 17, 15,
+    1, 2, 0,
+    18, 8, 4
+  )) +
+
+  scale_color_manual(values = c(
+    "#4E79B9",
+    "#E15759",
+    "#59A14F",
+    "#F28E2B",
+    "#B07AA1",
+    "#76B7B2",
+    "#EDC948",
+    "#9C755F",
+    "#FF9DA7"
+  )) +
+
+  # labels
+  labs(
+    x = "Adjusted hazard ratio (95% CI)",
+    y = NULL,
+    title = "Adjusted hazard ratios for secondary symptomatic viral infection",
+    subtitle = "Association between recent symptomatic viral infection and risk of subsequent symptomatic infection",
+    color = "Secondary\nsymptomatic\ninfection",
+    shape = "Secondary\nsymptomatic\ninfection"
+  ) +
+
+  # clean theme
+  theme_bw(base_size = 11) +
+
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+
+    strip.background = element_blank(),
+    strip.text.x = element_text(
+      face = "bold",
+      size = 11
+    ),
+
+    strip.text.y = element_blank(),
+
+    axis.text.y = element_text(
+      face = "bold",
+      size = 10
+    ),
+
+    axis.title.x = element_text(
+      face = "bold",
+      margin = margin(t = 10)
+    ),
+
+    axis.ticks.y = element_blank(),
+
+    legend.position = "bottom",
+    legend.title = element_text(face = "bold"),
+    legend.box = "vertical",
+
+    plot.title = element_text(
+      face = "bold",
+      size = 14,
+      hjust = 0
+    ),
+
+    plot.subtitle = element_text(
+      size = 11,
+      margin = margin(b = 12)
+    ),
+
+    panel.spacing.x = unit(1.2, "lines"),
+    panel.spacing.y = unit(0.5, "lines")
+  ) + 
+  guides(color = guide_legend(ncol = 3),
+         shape = guide_legend(ncol = 3))
+p
+
+
+
+ggsave(here::here("output/forest_plot_3col_14_reinfection.png"),width=7.5, height=6)
+```
+
+### Function to make forest plots for Cox time-varying models
+
+```{r fig.height=8, results="asis"}
+plot_results_tv_cox <- function(cox_fit, outcome_name){
+
+ plot_df <-
+  cox_fit |>
+  tidy(exponentiate = TRUE, conf.int = TRUE) |>
+  filter(
+    !is.na(estimate),
+    abs(estimate) >= .01
+  ) |>
+  mutate(
+
+    # exposure grouping
+    exposure_group = case_when(
+
+      str_detect(term, "^primary_within_") ~
+        str_remove(term, "^primary_within_[0-9]+d_"),
+
+      TRUE ~ "Baseline covariates"
+    ),
+
+    # rename lag windows
+    term = case_when(
+
+      str_detect(term, "^primary_within_7d_") ~
+        "1-7 days",
+
+      str_detect(term, "^primary_within_14d_") ~
+        "8-14 days",
+
+      str_detect(term, "^primary_within_30d_") ~
+        "15-30 days",
+
+      str_detect(term, "^primary_within_60d_") ~
+        "31-60 days",
+
+      str_detect(term, "^primary_within_90d_") ~
+        "61-90 days",
+
+      str_detect(term, "^primary_within_180d_") ~
+        "91-180 days",
+
+      TRUE ~ term
+    ),
+
+    # order windows nicely
+    term =fct_relevel(factor(term), 
+        "1-7 days",
+        "8-14 days",
+        "15-30 days",
+        "31-60 days",
+        "61-90 days",
+        "91-180 days"
+      )
+    
+  ) |>
+   filter(exposure_group != "Baseline covariates") |>
+   mutate(term = fct_rev(fct_drop(term)))
+
+  ggplot(
+    plot_df,
+    aes(
+      x = estimate,
+      y = term,
+      # y = fct_reorder(term, estimate),
+      xmin = conf.low,
+      xmax = conf.high
+    )
+  ) +
+    geom_vline(xintercept = 1, linetype = 2) +
+    geom_errorbarh(height = 0.2) +
+    geom_point() +
+    facet_wrap(
+      ~ exposure_group,
+     # scales = "free_y"
+    ) +
+    # scale_y_reverse() +
+    theme_bw() +
+    labs(
+      title = outcome_name,
+      x = "Hazard ratio",
+      y = NULL
+    ) #+
+    #coord_cartesian(xlim = c(0,5))
+}
+```
+
+### Forest plots for first infection (Cox model)
+
+```{r fig.height=8, results="asis"}
+plots_tv_cox_first_infection <- imap(results_tv_cox_first_infection, plot_results_tv_cox)
+
+walk(plots_tv_cox_first_infection, print)
+
+```
+
+## Plot baseline variables
+
+```{r}
+plot_results_baseline_cox <- function(cox_fit, outcome_name){
+
+  plot_df <- cox_fit |>
+    tidy(exponentiate = TRUE, conf.int = TRUE) |>
+    filter(
+      !is.na(estimate),
+      abs(estimate) >= 0.01
+    ) |>
+    mutate(
+      exposure_group = case_when(
+        str_detect(term, "^primary_within_") ~
+          str_remove(term, "^primary_within_[0-9]+d_"),
+        TRUE ~ "Baseline covariates"
+      )
+    ) |>
+    filter(exposure_group == "Baseline covariates") 
+
+  ggplot(
+    plot_df,
+    aes(
+      x = estimate,
+      y = term,
+      xmin = conf.low,
+      xmax = conf.high
+    )
+  ) +
+    geom_vline(xintercept = 1, linetype = 2) +
+    geom_errorbarh(height = 0.2) +
+    geom_point() +
+    theme_bw() +
+    labs(
+      title = outcome_name,
+      x = "Hazard ratio",
+      y = NULL
+    ) +
+    coord_cartesian(xlim = c(0, 5))
+}
+```
+
+### Forest plots for baseline variables for first infection
+
+Used for sanity check only.
+
+```{r fig.height=8, results="asis"}
+plots_baseline_first_infection <- imap(results_tv_cox_first_infection, plot_results_baseline_cox)
+
+walk(plots_baseline_first_infection, print)
+
+```
+
+## First infection cox results
+
+```{r}
+tbl_list <- imap(
+  results_tv_cox_first_infection,
+  \(fit, outcome_name){
+
+    tbl_regression(
+      fit,
+      exponentiate = TRUE
+    ) |>
+      modify_caption(
+        paste0("**Outcome: ", outcome_name, "**")
+      )
+  }
+)
+
+# for(i in seq_along(tbl_list)) {
+#   tbl_list[[i]]
+# }
+```

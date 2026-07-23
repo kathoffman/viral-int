@@ -1,0 +1,57 @@
+---
+title: "Table 1"
+format:
+  html:
+    code-fold: true
+    code-summary: "Show code"
+    df_print: kable
+    toc: true
+    toc-depth: 3
+editor: visual
+---
+
+```{r}
+library(tidyverse)
+library(gt)
+library(gtsummary)
+```
+
+```{r}
+base_ids <- read_rds(here::here("data/derived/base_ids.rds"))
+```
+
+
+```{r}
+
+dat_tbl1 <- 
+  base_ids |> 
+  mutate(female = case_when(sex == 1 ~ 1, TRUE ~ 0),
+         age_cat = fct_relevel(age_cat, "6 mo-1 yr","2-4 yr","5-11 yr","12-17 yr", "18-49 yr"),
+         hh_members_cat = case_when(hh_members_cat == "Missing" ~ NA_character_, TRUE ~ hh_members_cat),
+                  hh_children_cat = case_when(hh_children_cat == "Missing" ~ NA_character_, TRUE ~ hh_children_cat)) |> #,
+  #  hh_members_cat = fct_relevel(hh_members_cat, "1","2-3","4-5","6 or more"),
+  # hh_income_cat = fct_relevel(hh_income_cat, "< 100K","100-200K")) |>
+  # select(female, everything(), -sex) |>
+  select(# ptid, household_id,
+         age_cat, female, attends_dsj,
+         hh_income_cat, hh_members_cat, hh_children_cat) |>
+ 
+  labelled::set_variable_labels(
+   female = "Female",
+    attends_dsj = "Attends daycare/school/job",
+    hh_income_cat = "Household income",
+    hh_members_cat = "Household size",
+    hh_children_cat = "Number of children in household"
+  )
+
+t1 <- dat_tbl1 |>
+  # select(-ptid, -household_id, -sex, female) |>
+  tbl_summary(by=age_cat, missing="no") |>
+  add_overall() |>
+  bold_labels()
+
+t1
+
+gt::gtsave(as_gt(t1), here::here("output/table1.png"))
+```
+

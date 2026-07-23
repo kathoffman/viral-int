@@ -1,0 +1,799 @@
+---
+title: "Table 1"
+execute:
+  echo: true
+  warning: false
+  message: false
+format:
+  html:
+    code-fold: true
+    code-summary: "Show the code"
+    toc: true
+    toc-depth: 3
+editor: visual
+---
+
+# Setup
+
+```{r}
+library(tidyverse)
+library(gt)
+library(gtsummary)
+
+wd <- "data/derived"
+
+base_ids <- read_rds(here::here(wd, "base_ids.rds"))
+
+dat_swab_minimum <- read_rds(here::here(wd, "dat_swab_minimum.rds"))
+dat_swab_minimum_corrected <- read_rds(here::here(wd, "dat_swab_minimum_corrected.rds"))
+dat_swab_minimum_oa_sx <- read_rds(here::here(wd, "dat_swab_minimum_oa_sx.rds"))
+
+illness_episodes_mapped <- read_rds(here::here(wd, "all_illness_episodes_mapped_14.rds")) |>
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  )) 
+```
+
+# Before oversampling correction 
+
+## All swabs
+
+```{r}
+swabs_near_illness <-
+  illness_episodes_mapped |>
+  select(ptid, illness, illness_collapsed, illness_start_dt) |>
+  left_join(dat_swab_minimum, by = "ptid") |>
+  filter(
+    swab_dt %within% interval(
+      illness_start_dt - weeks(3),
+      illness_start_dt + weeks(3)
+    ),
+  #  swab_dt != illness_start_dt
+  ) |>
+  mutate(
+    swab_3weeks_before_after = case_when(
+      swab_dt < illness_start_dt ~ "Before",
+      swab_dt > illness_start_dt ~ "After"
+    )
+  ) |>
+  select(
+    ptid,
+    illness,
+    illness_collapsed,
+    illness_start_dt,
+    swab_dt,
+    swab_3weeks_before_after
+  )
+
+swabs_near_illness |>
+  distinct(ptid, illness_start_dt, illness) |>
+  nrow()
+
+swabs_near_illness |>
+  filter(swab_dt != illness_start_dt) |>
+  distinct(ptid, illness_start_dt, illness) |>
+  nrow()
+
+episode_summary <-
+  swabs_near_illness |>
+  filter(swab_dt != illness_start_dt) |>
+  group_by(ptid, illness, illness_collapsed, illness_start_dt) |>
+  summarize(
+    before = any(swab_3weeks_before_after == "Before"),
+    after  = any(swab_3weeks_before_after == "After"),
+    .groups = "drop"
+  )
+
+episode_summary |>
+  group_by(illness_collapsed) |>
+  summarize(
+    n_episodes = n(),
+    before = sum(before),
+    after = sum(after),
+    both = sum(before & after),
+    neither = sum(!before & !after)
+  )
+
+
+episode_summary |>
+  group_by(illness_collapsed) |>
+  summarize(
+    n_episodes = n(),
+    before = sum(before),
+    after = sum(after)
+  ) |>
+  pivot_longer(cols = n_episodes:after,
+                 names_to = "swab_timing",
+    values_to = "n") |>
+  mutate(swab_timing = fct_relevel(swab_timing, "n_episodes", "before", "after")) |>
+   ggplot(aes(x = illness_collapsed, y = n, fill = swab_timing)) +
+  geom_col(position = "dodge") +
+  labs(
+    x = "Illness",
+    y = "Number of illness episodes and swabs",
+    fill = "Swab timing",
+    title = "Swabbing frequency ± 3 weeks before and after infection"
+  ) +
+  theme_bw() +
+  scale_fill_manual(values = c("#4B2E83","#A4D6A7", "#509553"))
+```
+
+
+```{r width=7, height=4}
+episode_summary |>
+  group_by(illness_collapsed) |>
+  summarize(
+    n_episodes = n(),
+    before = mean(before),
+    after = mean(after),
+    .groups = "drop"
+  ) |>
+  pivot_longer(
+    cols = c(before, after),
+    names_to = "swab_timing",
+    values_to = "prop"
+  ) |>
+  mutate(
+    swab_timing = factor(swab_timing, levels = c("before", "after"))
+  ) |>
+  ggplot(aes(x = illness_collapsed, y = prop, fill = swab_timing)) +
+  geom_col(position = position_dodge(width = 0.8)) +
+  scale_y_continuous(
+    labels = scales::percent_format(accuracy = 1),
+    limits = c(0, 1)
+  ) +
+  scale_fill_manual(values = c(
+    before = "#A4D6A7",
+    after = "#509553"
+  )) +
+   labs(
+    x = "Illness",
+    y = "Percent of\nillness episodes\nwith a swab\nwithin ±3 weeks",
+    fill = "Swab timing",
+    title = "Percentage of illness episodes with a swab within ±3 weeks"
+  ) +
+  theme_bw() +
+  theme(
+    axis.title.y = element_text(
+      angle = 0,
+      vjust = 0.5
+    )
+  )
+
+episode_summary <-
+  swabs_near_illness |>
+  filter(swab_dt != illness_start_dt) |>
+  group_by(ptid, illness, illness_collapsed, illness_start_dt) |>
+  summarize(
+    n_before = sum(swab_3weeks_before_after == "Before"),
+    n_after  = sum(swab_3weeks_before_after == "After"),
+    .groups = "drop"
+  )
+
+episode_summary |>
+  pivot_longer(
+    cols = c(n_before, n_after),
+    names_to = "timing",
+    values_to = "n_tests"
+  ) |>
+  mutate(
+    timing = recode(
+      timing,
+      n_before = "Before",
+      n_after = "After"
+    ),
+    timing = fct_relevel(timing, "Before", "After")
+  ) |>
+  ggplot(aes(x = timing, y = n_tests, col = timing)) +
+  geom_jitter(size=.5, alpha=.5) +
+  facet_wrap(~illness_collapsed) +
+  geom_boxplot(outlier.color=NA) +
+  labs(
+    x = "Timing",
+    y = "Number of tests",
+   color = "Swab timing",
+    title = "Distribution of swabs before and after illness episodes"
+  ) +
+  scale_color_manual(values = c(
+    Before = "#A4D6A7",
+    After = "#509553"
+  )) +
+  theme_bw()
+```
+
+## OA Swabs only
+
+```{r}
+swabs_near_illness <-
+  illness_episodes_mapped |>
+  select(ptid, illness, illness_collapsed, illness_start_dt) |>
+  left_join(dat_swab_minimum_oa_sx, by = "ptid") |>
+  filter(
+    swab_dt %within% interval(
+      illness_start_dt - weeks(3),
+      illness_start_dt + weeks(3)
+    ),
+  #  swab_dt != illness_start_dt
+  ) |>
+  mutate(
+    swab_3weeks_before_after = case_when(
+      swab_dt < illness_start_dt ~ "Before",
+      swab_dt > illness_start_dt ~ "After"
+    )
+  ) |>
+  select(
+    ptid,
+    illness,
+    illness_collapsed,
+    illness_start_dt,
+    swab_dt,
+    swab_3weeks_before_after
+  )
+
+swabs_near_illness |>
+  distinct(ptid, illness_start_dt, illness) |>
+  nrow()
+
+swabs_near_illness |>
+  filter(swab_dt != illness_start_dt) |>
+  distinct(ptid, illness_start_dt, illness) |>
+  nrow()
+
+episode_summary <-
+  swabs_near_illness |>
+  filter(swab_dt != illness_start_dt) |>
+  group_by(ptid, illness, illness_collapsed, illness_start_dt) |>
+  summarize(
+    before = any(swab_3weeks_before_after == "Before"),
+    after  = any(swab_3weeks_before_after == "After"),
+    .groups = "drop"
+  )
+
+episode_summary |>
+  group_by(illness_collapsed) |>
+  summarize(
+    n_episodes = n(),
+    before = sum(before),
+    after = sum(after),
+    both = sum(before & after),
+    neither = sum(!before & !after)
+  )
+
+
+episode_summary |>
+  group_by(illness_collapsed) |>
+  summarize(
+    n_episodes = n(),
+    before = sum(before),
+    after = sum(after)
+  ) |>
+  pivot_longer(cols = n_episodes:after,
+                 names_to = "swab_timing",
+    values_to = "n") |>
+  mutate(swab_timing = fct_relevel(swab_timing, "n_episodes", "before", "after")) |>
+   ggplot(aes(x = illness_collapsed, y = n, fill = swab_timing)) +
+  geom_col(position = "dodge") +
+  labs(
+    x = "Illness",
+    y = "Number of illness episodes and OA swabs",
+    fill = "OA swab timing",
+    title = "Swabbing frequency ± 3 weeks before and after infection"
+  ) +
+  theme_bw() +
+  scale_fill_manual(values = c("#4B2E83","#A4D6A7", "#509553"))
+```
+
+
+```{r width=7, height=4}
+episode_summary |>
+  group_by(illness_collapsed) |>
+  summarize(
+    n_episodes = n(),
+    before = mean(before),
+    after = mean(after),
+    .groups = "drop"
+  ) |>
+  pivot_longer(
+    cols = c(before, after),
+    names_to = "swab_timing",
+    values_to = "prop"
+  ) |>
+  mutate(
+    swab_timing = factor(swab_timing, levels = c("before", "after"))
+  ) |>
+  ggplot(aes(x = illness_collapsed, y = prop, fill = swab_timing)) +
+  geom_col(position = position_dodge(width = 0.8)) +
+  scale_y_continuous(
+    labels = scales::percent_format(accuracy = 1),
+    limits = c(0, 1)
+  ) +
+  scale_fill_manual(values = c(
+    before = "#A4D6A7",
+    after = "#509553"
+  )) +
+   labs(
+    x = "Illness",
+    y = "Percent of\nillness episodes\nwith an OA swab\nwithin ±3 weeks",
+    fill = "Swab timing",
+    title = "Percentage of illness episodes with an OA swab within ±3 weeks"
+  ) +
+  theme_bw() +
+  theme(
+    axis.title.y = element_text(
+      angle = 0,
+      vjust = 0.5
+    )
+  )
+```
+
+
+```{r}
+episode_summary <-
+  swabs_near_illness |>
+  filter(swab_dt != illness_start_dt) |>
+  group_by(ptid, illness_collapsed, illness_start_dt) |>
+  summarize(
+    n_before = sum(swab_3weeks_before_after == "Before"),
+    n_after  = sum(swab_3weeks_before_after == "After"),
+    .groups = "drop"
+  )
+
+episode_summary |>
+  pivot_longer(
+    cols = c(n_before, n_after),
+    names_to = "timing",
+    values_to = "n_tests"
+  ) |>
+  mutate(
+    timing = recode(
+      timing,
+      n_before = "Before",
+      n_after = "After"
+    ),
+    timing = fct_relevel(timing, "Before", "After")
+  ) |>
+  ggplot(aes(x = timing, y = n_tests, col = timing)) +
+  geom_jitter(size=.5, alpha=.5) +
+  facet_wrap(~illness_collapsed) +
+  geom_boxplot(outlier.color=NA) +
+  labs(
+    x = "Timing",
+    y = "Number of tests",
+   color = "Swab timing",
+    title = "Distribution of OA swabs before and after illness episodes"
+  ) +
+  scale_color_manual(values = c(
+    Before = "#A4D6A7",
+    After = "#509553"
+  )) +
+  theme_bw()
+```
+
+# After oversampling correction
+
+```{r}
+swabs_near_illness <-
+  illness_episodes_mapped |>
+  select(ptid, illness_collapsed, illness_start_dt) |>
+  left_join(dat_swab_minimum_corrected, by = "ptid", relationship="many-to-many") |>
+  filter(
+    swab_dt %within% interval(
+      illness_start_dt - weeks(3),
+      illness_start_dt + weeks(3)
+    ),
+  ) |>
+  mutate(
+    swab_3weeks_before_after = case_when(
+      swab_dt < illness_start_dt ~ "Before",
+      swab_dt > illness_start_dt ~ "After"
+    )
+  ) |>
+  select(
+    ptid,
+    illness_collapsed,
+    illness_start_dt,
+    swab_dt,
+    swab_3weeks_before_after
+  )
+
+swabs_near_illness |>
+  distinct(ptid, illness_start_dt, illness_collapsed) |>
+  nrow()
+
+swabs_near_illness |>
+  filter(swab_dt != illness_start_dt) |>
+  distinct(ptid, illness_start_dt, illness_collapsed) |>
+  nrow()
+
+episode_summary <-
+  swabs_near_illness |>
+  filter(swab_dt != illness_start_dt) |>
+  group_by(ptid, illness_collapsed, illness_start_dt) |>
+  summarize(
+    before = any(swab_3weeks_before_after == "Before"),
+    after  = any(swab_3weeks_before_after == "After"),
+    .groups = "drop"
+  )
+
+episode_summary |>
+  group_by(illness_collapsed) |>
+  summarize(
+    n_episodes = n(),
+    before = sum(before),
+    after = sum(after),
+    both = sum(before & after),
+    neither = sum(!before & !after)
+  )
+
+
+episode_summary |>
+  group_by(illness_collapsed) |>
+  summarize(
+    n_episodes = n(),
+    before = sum(before),
+    after = sum(after)
+  ) |>
+  pivot_longer(cols = n_episodes:after,
+                 names_to = "swab_timing",
+    values_to = "n") |>
+  mutate(swab_timing = fct_relevel(swab_timing, "n_episodes", "before", "after")) |>
+   ggplot(aes(x = illness_collapsed, y = n, fill = swab_timing)) +
+  geom_col(position = "dodge") +
+  labs(
+    x = "Illness",
+    y = "Number of illness episodes and OA swabs",
+    fill = "Swab timing",
+    title = "Swabbing frequency ± 3 weeks before and after infection",
+    subtitle = "After oversampling correction"
+  ) +
+  theme_bw() +
+  scale_fill_manual(values = c("#4B2E83","#A4D6A7", "#509553"))
+```
+
+
+## All swabs
+
+```{r}
+swabs_near_illness <-
+  illness_episodes_mapped |>
+  select(ptid, illness_collapsed, illness_start_dt) |>
+  left_join(dat_swab_minimum_corrected, by = "ptid", relationship="many-to-many") |>
+  filter(
+    swab_dt %within% interval(
+      illness_start_dt - weeks(3),
+      illness_start_dt + weeks(3)
+    ),
+  ) |>
+  mutate(
+    swab_3weeks_before_after = case_when(
+      swab_dt < illness_start_dt ~ "Before",
+      swab_dt > illness_start_dt ~ "After"
+    )
+  ) |>
+  select(
+    ptid,
+    illness_collapsed,
+    illness_start_dt,
+    swab_dt,
+    swab_3weeks_before_after
+  )
+
+swabs_near_illness |>
+  distinct(ptid, illness_start_dt, illness_collapsed) |>
+  nrow()
+
+swabs_near_illness |>
+  filter(swab_dt != illness_start_dt) |>
+  distinct(ptid, illness_start_dt, illness_collapsed) |>
+  nrow()
+
+episode_summary <-
+  swabs_near_illness |>
+  filter(swab_dt != illness_start_dt) |>
+  group_by(ptid, illness_collapsed, illness_start_dt) |>
+  summarize(
+    before = any(swab_3weeks_before_after == "Before"),
+    after  = any(swab_3weeks_before_after == "After"),
+    .groups = "drop"
+  )
+
+episode_summary |>
+  group_by(illness_collapsed) |>
+  summarize(
+    n_episodes = n(),
+    before = sum(before),
+    after = sum(after),
+    both = sum(before & after),
+    neither = sum(!before & !after)
+  )
+
+
+episode_summary |>
+  group_by(illness_collapsed) |>
+  summarize(
+    n_episodes = n(),
+    before = sum(before),
+    after = sum(after)
+  ) |>
+  pivot_longer(cols = n_episodes:after,
+                 names_to = "swab_timing",
+    values_to = "n") |>
+  mutate(swab_timing = fct_relevel(swab_timing, "n_episodes", "before", "after")) |>
+   ggplot(aes(x = illness_collapsed, y = n, fill = swab_timing)) +
+  geom_col(position = "dodge") +
+  labs(
+    x = "Illness",
+    y = "Number of illness episodes and OA swabs",
+    fill = "Swab timing",
+    title = "Swabbing frequency ± 3 weeks before and after infection",
+    subtitle = "After oversampling correction"
+  ) +
+  theme_bw() +
+  scale_fill_manual(values = c("#4B2E83","#A4D6A7", "#509553"))
+```
+
+
+```{r width=7, height=4}
+episode_summary |>
+  group_by(illness_collapsed) |>
+  summarize(
+    n_episodes = n(),
+    before = mean(before),
+    after = mean(after),
+    .groups = "drop"
+  ) |>
+  pivot_longer(
+    cols = c(before, after),
+    names_to = "swab_timing",
+    values_to = "prop"
+  ) |>
+  mutate(
+    swab_timing = factor(swab_timing, levels = c("before", "after"))
+  ) |>
+  ggplot(aes(x = illness_collapsed, y = prop, fill = swab_timing)) +
+  geom_col(position = position_dodge(width = 0.8)) +
+  scale_y_continuous(
+    labels = scales::percent_format(accuracy = 1),
+    limits = c(0, 1)
+  ) +
+  scale_fill_manual(values = c(
+    before = "#A4D6A7",
+    after = "#509553"
+  )) +
+   labs(
+    x = "Illness",
+    y = "Percent of\nillness episodes\nwith a swab\nwithin ±3 weeks",
+    fill = "Swab timing",
+    title = "Percentage of illness episodes with a swab within ±3 weeks",
+   subtitle = "After oversampling correction"
+  ) +
+  theme_bw() +
+  theme(
+    axis.title.y = element_text(
+      angle = 0,
+      vjust = 0.5
+    )
+  )
+```
+
+
+```{r}
+episode_summary <-
+  swabs_near_illness |>
+  filter(swab_dt != illness_start_dt) |>
+  group_by(ptid, illness_collapsed, illness_start_dt) |>
+  summarize(
+    n_before = sum(swab_3weeks_before_after == "Before"),
+    n_after  = sum(swab_3weeks_before_after == "After"),
+    .groups = "drop"
+  )
+
+episode_summary |>
+  pivot_longer(
+    cols = c(n_before, n_after),
+    names_to = "timing",
+    values_to = "n_tests"
+  ) |>
+  mutate(
+    timing = recode(
+      timing,
+      n_before = "Before",
+      n_after = "After"
+    ),
+    timing = fct_relevel(timing, "Before", "After")
+  ) |>
+  ggplot(aes(x = timing, y = n_tests, col = timing)) +
+  geom_jitter(size=.5, alpha=.5) +
+  facet_wrap(~illness_collapsed) +
+  geom_boxplot(outlier.color=NA) +
+  labs(
+    x = "Timing",
+    y = "Number of tests",
+   color = "Swab timing",
+    title = "Distribution of swabs before and after illness episodes",
+   subtitle = "After oversampling correction"
+  ) +
+  scale_color_manual(values = c(
+    Before = "#A4D6A7",
+    After = "#509553"
+  )) +
+  theme_bw()
+```
+
+
+## OA Results only
+
+```{r}
+swabs_near_illness <-
+  illness_episodes_mapped |>
+  select(ptid, illness_collapsed, illness_start_dt) |>
+  left_join(dat_swab_minimum_corrected |> filter(oa_elig_sx == 1), by = "ptid", relationship="many-to-many") |>
+  filter(
+    swab_dt %within% interval(
+      illness_start_dt - weeks(3),
+      illness_start_dt + weeks(3)
+    ),
+  ) |>
+  mutate(
+    swab_3weeks_before_after = case_when(
+      swab_dt < illness_start_dt ~ "Before",
+      swab_dt > illness_start_dt ~ "After"
+    )
+  ) |>
+  select(
+    ptid,
+    illness_collapsed,
+    illness_start_dt,
+    swab_dt,
+    swab_3weeks_before_after
+  )
+
+swabs_near_illness |>
+  distinct(ptid, illness_start_dt, illness_collapsed) |>
+  nrow()
+
+swabs_near_illness |>
+  filter(swab_dt != illness_start_dt) |>
+  distinct(ptid, illness_start_dt, illness_collapsed) |>
+  nrow()
+
+episode_summary <-
+  swabs_near_illness |>
+  filter(swab_dt != illness_start_dt) |>
+  group_by(ptid, illness_collapsed, illness_start_dt) |>
+  summarize(
+    before = any(swab_3weeks_before_after == "Before"),
+    after  = any(swab_3weeks_before_after == "After"),
+    .groups = "drop"
+  )
+
+episode_summary |>
+  group_by(illness_collapsed) |>
+  summarize(
+    n_episodes = n(),
+    before = sum(before),
+    after = sum(after),
+    both = sum(before & after),
+    neither = sum(!before & !after)
+  )
+
+
+episode_summary |>
+  group_by(illness_collapsed) |>
+  summarize(
+    n_episodes = n(),
+    before = sum(before),
+    after = sum(after)
+  ) |>
+  pivot_longer(cols = n_episodes:after,
+                 names_to = "swab_timing",
+    values_to = "n") |>
+  mutate(swab_timing = fct_relevel(swab_timing, "n_episodes", "before", "after")) |>
+   ggplot(aes(x = illness_collapsed, y = n, fill = swab_timing)) +
+  geom_col(position = "dodge") +
+  labs(
+    x = "Illness",
+    y = "Number of illness episodes and OA swabs",
+    fill = "Swab timing",
+    title = "Swabbing frequency ± 3 weeks before and after infection",
+    subtitle = "After oversampling correction"
+  ) +
+  theme_bw() +
+  scale_fill_manual(values = c("#4B2E83","#A4D6A7", "#509553"))
+```
+
+
+```{r width=7, height=4}
+episode_summary |>
+  group_by(illness_collapsed) |>
+  summarize(
+    n_episodes = n(),
+    before = mean(before),
+    after = mean(after),
+    .groups = "drop"
+  ) |>
+  pivot_longer(
+    cols = c(before, after),
+    names_to = "swab_timing",
+    values_to = "prop"
+  ) |>
+  mutate(
+    swab_timing = factor(swab_timing, levels = c("before", "after"))
+  ) |>
+  ggplot(aes(x = illness_collapsed, y = prop, fill = swab_timing)) +
+  geom_col(position = position_dodge(width = 0.8)) +
+  scale_y_continuous(
+    labels = scales::percent_format(accuracy = 1),
+    limits = c(0, 1)
+  ) +
+  scale_fill_manual(values = c(
+    before = "#A4D6A7",
+    after = "#509553"
+  )) +
+   labs(
+    x = "Illness",
+    y = "Percent of\nillness episodes\nwith a swab\nwithin ±3 weeks",
+    fill = "Swab timing",
+    title = "Percentage of illness episodes with an OA swab within ±3 weeks",
+   subtitle = "After oversampling correction"
+  ) +
+  theme_bw() +
+  theme(
+    axis.title.y = element_text(
+      angle = 0,
+      vjust = 0.5
+    )
+  )
+```
+
+
+```{r}
+episode_summary <-
+  swabs_near_illness |>
+  filter(swab_dt != illness_start_dt) |>
+  group_by(ptid, illness_collapsed, illness_start_dt) |>
+  summarize(
+    n_before = sum(swab_3weeks_before_after == "Before"),
+    n_after  = sum(swab_3weeks_before_after == "After"),
+    .groups = "drop"
+  )
+
+episode_summary |>
+  pivot_longer(
+    cols = c(n_before, n_after),
+    names_to = "timing",
+    values_to = "n_tests"
+  ) |>
+  mutate(
+    timing = recode(
+      timing,
+      n_before = "Before",
+      n_after = "After"
+    ),
+    timing = fct_relevel(timing, "Before", "After")
+  ) |>
+  ggplot(aes(x = timing, y = n_tests, col = timing)) +
+  geom_jitter(size=.5, alpha=.5) +
+  facet_wrap(~illness_collapsed) +
+  geom_boxplot(outlier.color=NA) +
+  labs(
+    x = "Timing",
+    y = "Number of tests",
+   color = "Swab timing",
+    title = "Distribution of OA swabs before and after illness episodes",
+   subtitle = "After oversampling correction"
+  ) +
+  scale_color_manual(values = c(
+    Before = "#A4D6A7",
+    After = "#509553"
+  )) +
+  theme_bw()
+```

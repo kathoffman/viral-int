@@ -7,6 +7,7 @@ format:
     df_print: kable
     toc: true
     toc-depth: 3
+    # embed_resources: true
 editor: source
 ---
 
@@ -274,9 +275,10 @@ base_ids <- dat_dem_enrl |>
          hh_children_cat = case_when(house_children %in% c("2", "3") ~ "2-3",
                                      house_children %in% c("4", "5") ~ "4-5",
                                      TRUE ~ house_children
-                                     )
+                                     ),
+         study_region = case_when(study_region == 1 ~ "Oregon", study_region == 2 ~ "Washington")
          ) |>
-    select(ptid, household_id, enrolled_date, censoring_time, age, age_cat, sex, hh_income_cat, hh_members_cat, attends_dsj, hh_children_cat) 
+    select(ptid, household_id, enrolled_date, censoring_time, age, age_cat, sex, hh_income_cat, hh_members_cat, attends_dsj, hh_children_cat, study_region) 
 ```
 
 
@@ -447,53 +449,12 @@ dat_swab_minimum_collapsed <- dat_swab_minimum |>
          -oa_hpiv_1or2_pos, -oa_hpiv_3or4_pos,
          -oa_ev_d68_pos, -oa_ev_pan_pos, -oa_flu_a_h1_pos, -oa_flu_a_h3_pos, -oa_flu_a_noh1h3_pos, -oa_flu_b_pos,
          -oa_rsv_a_pos, -oa_rsv_b_pos)
+
+
+# For many of the viruses, we only care about the OA Sx or pre sx eligible swabs
+dat_swab_minimum_collapsed_oa_sx <- dat_swab_minimum_collapsed |> filter(oa_elig_sx == 1 |
+                                                     oa_elig_presx == 1)
   
-```
-
-```{r eval=F}
-deid_lookup <- dat_swab_minimum |>
-  distinct(ptid, age_at_study_start) |>
-  # new IDs for the participant 
-  mutate(deid = match(ptid, unique(ptid)),
-  # how many days should we shift the dates for this participant by?
-        shift_days = sample(-180:180, size=n(), replace=T),
-        age_at_study_start_shuffled = sample(age_at_study_start)
-  )
-
-## create a deided swab data set for Ayisha and Bethany
-dat_swab_minimum_deid <-
-  dat_swab_minimum |>
-  left_join(deid_lookup) |>
-  mutate(swab_dt = swab_dt + shift_days) |>
-  select(-ptid, -dob, -age_at_study_start, -shift_days) |>
-  # rename columns so the code runs for Ayisha and Bethany with deidentified dataset
-  select(ptid = deid, age_at_study_start = age_at_study_start_shuffled, everything()) |>
-  arrange(ptid, swab_dt)
-
-dat_swab_minimum_oa_sx_deid  <-
-  dat_swab_minimum_deid |> filter(oa_elig_sx == 1 | oa_elig_presx == 1)
-
-base_ids_deid <- 
-  base_ids |>
-  # first, shuffle all the columns! makes fully deidentified
-  mutate(across(everything(), sample)) |>
-  inner_join(deid_lookup) |>
-  # remove excess columns
-  select(-age, -ptid, -shift_days,
-         -age_at_study_start, -age_cat) |>
-  # rename the deid ptid and matching age from the lookup table we made earlier
-  rename(age = age_at_study_start_shuffled,
-         ptid = deid) |>
-  select(ptid, everything()) |>
-  # redo age cats with the new ages that match the swab deid datast
-  mutate(age_cat = case_when(age < 2 ~ "6 mo-1 yr",
-                        age < 5 ~ "2-4 yr",
-                        age < 12 ~ "5-11 yr",
-                        age < 18 ~ "12-17 yr",
-                        18 >= 18 ~ "18-49 yr"),
-    age_cat = fct_relevel(age_cat,"18-49 yr", # make adults the reference category
-                               "6 mo-1 yr","2-4 yr", "5-11 yr", "12-17 yr")) |>
-  arrange(ptid)
 ```
 
 
@@ -506,18 +467,12 @@ saveRDS(dat_dem_enrl, here::here("data/derived/dat_dem_enrl.rds"))
 
 saveRDS(dat_swab_minimum, here::here("data/derived/dat_swab_minimum.rds"))
 
-write_rds(dat_swab_minimum_collapsed, here::here("data/derived/flat_files/dat_swab_minimum_collapsed.rds"))
+write_rds(dat_swab_minimum_collapsed, here::here("data/derived/dat_swab_minimum_collapsed.rds"))
+
+write_rds(dat_swab_minimum_collapsed_oa_sx,  here::here("data/derived/dat_swab_minimum_collapsed_oa_sx.rds"))
 
 saveRDS(dat_swab_minimum_oa_sx, here::here("data/derived/dat_swab_minimum_oa_sx.rds"))
 
 saveRDS(base_ids, here::here("data/derived/base_ids.rds"))
-```
-
-## Deidentified data for Bethany and Ayisha
-
-```{r eval=F}
-saveRDS(dat_swab_minimum_deid, here::here("data/derived/deid/dat_swab_minimum_deid.rds"))
-saveRDS(dat_swab_minimum_oa_sx_deid, here::here("data/derived/deid/dat_swab_minimum_oa_sx_deid.rds"))
-saveRDS(base_ids_deid, here::here("data/derived/deid/base_ids_deid.rds"))
 ```
 

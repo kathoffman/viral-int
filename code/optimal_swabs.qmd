@@ -1,0 +1,526 @@
+---
+title: "Removing swabs following a SARS-CoV-2 infection"
+subtitle: "A first pass"
+author: "Kat Hoffman and Marco Carone"
+editor: visual
+execute:
+  echo: true
+  warning: false
+  message: false
+format:
+  html:
+    code-fold: true
+    code-summary: "Show the code"
+    toc: true
+    toc-depth: 3
+---
+
+# Definitions
+
+- $P_0$ : the distribution of days $D_0$ since a positive SARS-CoV-2 swab. Support is $d \in \{1,21 \}$.
+
+- $P_1$ : the distribution of days $D_1$ since a positive non-SARS-CoV-2 swab. Support is $d \in \{1,21 \}$
+
+  - Technically there are 8 $P_1$ distributions ($P_{1,1} , \dots, P_{1, 8}$) because each non-SARS-CoV-2 illness episodes makes up $P_1$.
+
+- **Goal:** Modify $P_0 \rightarrow P_0^*$ by removing swabs from $P_0$ and make it optimally resemble $P_1$. To do this, we create target summaries of the $P_0^*$ distribution using $P_1$ and the number of illness episodes of SARS-CoV-2 (SC2) we observe:
+
+  1. We want to have the same number of swabs in $P_0^*$ that matches the ratio of swabs per illness episodes $P_1$.
+
+  $$\frac{23,767 \text{ total non SC2 post-infection swabs}}{9,465 \text{ total non SC2 illness episodes}} * 1,375 \text{ SC2 illness episodes} \approx 3,453 \text{ SC2 swabs}$$
+  Therefore, aim to have a total of approximately 3,453 swabs left in $P_0^*$.
+ 
+  2. We want the **swabs per day** in $P_0^*$ to approximately match the proportional number of swabs per day observed in $P_1$. To do this:
+    
+    - Calculate the proportion of swabs per day for each $P_{1, k}$, then average this proportion. Multiple that proportion by the desired number of SC2 swabs ($3,453$). 
+  
+  3. We want the summary statistics of swabs per person per illness episode (e.g. median, mean) of $P_0^*$.to approximately match $P_1$.
+  
+    - Do this by calculating the summary statistics of swabs per person per illness episode in $P_1$ and iterating samples to create $P_0^*$ candidates until a tolerance, e.g. $| E[\text{swabs per person for } P_1 ] - E[\text{ swabs per person for } P_0^* ]| < \alpha$, is reached.
+
+```{r}
+library(tidyverse)
+library(gt)
+library(patchwork)
+
+set.seed(7)
+
+wd <- "data/derived"
+
+base_ids <- read_rds(here::here(wd, "base_ids.rds"))
+
+dat_swab_minimum <- read_rds(here::here(wd, "dat_swab_minimum.rds")) |>
+  distinct(ptid, swab_dt, .keep_all = T) |>
+  mutate(swab_id = 1:n())
+
+illness_episodes_mapped <- read_rds(here::here(wd, "all_illness_episodes_mapped_14.rds")) |>
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  )) |>
+  distinct(ptid, illness_start_dt, illness_collapsed) 
+```
+
+## Create $P_0$
+
+```{r}
+P0 <- 
+  illness_episodes_mapped |>
+  select(ptid, illness_collapsed, illness_start_dt) |>
+  left_join(dat_swab_minimum, by = "ptid", relationship = "many-to-many") |>
+  filter(
+    swab_dt %within% interval(
+      illness_start_dt + days(1), illness_start_dt + weeks(3)
+    )
+  ) |>
+  mutate(days_from_positive = difftime(swab_dt, illness_start_dt)) |>
+  filter(days_from_positive != 0) |>
+  filter(illness_collapsed == "SC2") 
+
+P0 |>
+  ggplot(aes(days_from_positive)) +
+  geom_histogram(binwidth = 1) +
+  facet_wrap(~illness_collapsed) +
+  theme_bw() +
+  labs(title = expression("Distribution of " ~ P[0]))
+```
+## Create $P_1$
+
+
+```{r}
+P1 <- 
+  illness_episodes_mapped |>
+  select(ptid, illness_collapsed, illness_start_dt) |>
+  left_join(dat_swab_minimum, by = "ptid", relationship = "many-to-many") |>
+  filter(
+    swab_dt %within% interval(
+      illness_start_dt + days(1), illness_start_dt + weeks(3)
+    )
+  ) |>
+  mutate(days_from_positive = difftime(swab_dt, illness_start_dt)) |>
+  filter(days_from_positive != 0) |>
+  filter(illness_collapsed != "SC2") |>
+  group_by(ptid, illness_collapsed, illness_start_dt) |>
+  mutate(swabs_per_person_per_illness = n()) |>
+  ungroup() |>
+  arrange(ptid, illness_collapsed, illness_start_dt, days_from_positive) |>
+  group_by(ptid, illness_collapsed, illness_start_dt) |>
+  nest() |>
+  group_by(ptid, illness_collapsed) |>
+  mutate(illness_number = 1:n()) |>
+  select(-illness_start_dt) |>
+  unnest(cols = c(data)) |>
+  ungroup() |>
+  select(-swab_dt) |>
+  mutate(days_from_positive = as.integer(days_from_positive))
+```
+
+Look at data structure of $P_1$.
+
+```{r}
+P1 |>
+  head(n = 20) |>
+  gt() |>
+  tab_header(
+    title = md("First 20 rows of *P*<sub>1</sub>")
+  )
+```
+
+
+### Plot $P_1$
+
+```{r}
+p1_plot <- 
+  P1 |>
+  ggplot(aes(days_from_positive)) +
+  geom_histogram(binwidth=1) +
+  theme_bw() +
+  labs(x = "Days from positive swab", y = "Count", subtitle = "Combining all illnesses")  +
+  labs(title = expression("Distribution of " ~ P[1]))
+p1_plot
+
+P1 |>
+  ggplot(aes(days_from_positive)) +
+  geom_histogram(binwidth=1) +
+  facet_wrap(~illness_collapsed, scales="free_y") +
+  theme_bw()+
+  labs(x = "Days from positive swab", y = "Count", subtitle = "For each illness")  +
+  labs(title = expression("Distribution of " ~ P[1]))
+```
+
+## Determine the daily weights for $P_0^*$.
+
+```{r}
+P0_targets <-
+  P1 |>
+  group_by(illness_collapsed, days_from_positive) |>
+  count() |>
+  group_by(illness_collapsed) |>
+  mutate(daily_weight = n / sum(n)) |>
+  group_by(days_from_positive) |>
+  summarize(daily_weight_avg = mean(daily_weight)) |>
+  ungroup() |>
+  mutate(sum_daily_weight_avg = sum(daily_weight_avg)) |>
+  mutate(target_P0_n = round(daily_weight_avg * 3453)) |>
+  mutate(sum_target_P0_n = sum(target_P0_n))
+
+P0_targets |>
+  gt() |>
+  fmt_number(columns = daily_weight_avg, decimals = 3)
+```
+
+## Summary statistics of $P_1$ swabs per participant per illness.
+
+### Each illness
+
+```{r}
+P1 |>
+  select(illness_collapsed, swabs_per_person_per_illness) |>
+  group_by(illness_collapsed) |>
+  summarize(median = median(swabs_per_person_per_illness),
+            mean = mean(swabs_per_person_per_illness),
+             perc_25 = quantile(swabs_per_person_per_illness, .25),
+            perc_75 = quantile(swabs_per_person_per_illness, .75),
+            min = min(swabs_per_person_per_illness),
+            max = max(swabs_per_person_per_illness)
+            ) |>
+  gt() |>
+  fmt_number(columns = mean, decimals = 3)
+```
+
+### Combining all illnesses
+
+```{r}
+P1 |>
+  select(illness_collapsed, swabs_per_person_per_illness) |>
+  summarize(median = median(swabs_per_person_per_illness),
+            mean = mean(swabs_per_person_per_illness),
+             perc_25 = quantile(swabs_per_person_per_illness, .25),
+            perc_75 = quantile(swabs_per_person_per_illness, .75),
+            min = min(swabs_per_person_per_illness),
+            max = max(swabs_per_person_per_illness)
+            ) |>
+  gt() |>
+  fmt_number(columns = mean, decimals = 3)
+```
+
+## Calculate the mean per swab per illness, overall
+
+```{r}
+target_mean <- P1 |>
+  distinct(ptid, illness_collapsed, illness_number, swabs_per_person_per_illness) |>
+  select(swabs_per_person_per_illness) |>
+  summarize(mean = mean(swabs_per_person_per_illness)
+            ) 
+
+target_mean
+```
+
+## Calculate the mean of means per swab per illness
+
+```{r}
+target_mean <- P1 |>
+  distinct(ptid, illness_collapsed, illness_number, swabs_per_person_per_illness) |>
+  group_by(illness_collapsed) |>
+  summarize(mean_swabs_per_person_per_illness = mean(swabs_per_person_per_illness)
+            )  |>
+  ungroup() |>
+  summarize(mean = mean(mean_swabs_per_person_per_illness)
+            ) 
+
+target_mean 
+```
+
+Doesn't matter which we use; almost the same.
+
+So, maybe we want the mean number of swabs per illness for SC2 swabs to be approximately equal to the above?
+
+## Begin optimization sampling
+
+```{r}
+sample_by_day <- function(day, P0, target_counts, already_sampled = integer(0)) {
+  
+  
+  target_n <- P0_targets |>
+    filter(days_from_positive == day) |>
+    pull(target_P0_n)
+  
+  # Add unique ID to each P0 observation
+  available <- P0 |>
+    filter(!swab_id %in% already_sampled)
+  
+  # Order days by distance from target day
+  candidate_days <- sort(
+    unique(available$days_from_positive),
+    decreasing = FALSE
+  )
+  
+  candidate_days <- candidate_days[
+    order(abs(candidate_days - day))
+  ]
+  
+  selected <- integer(0)
+  
+  for (d in candidate_days) {
+    
+    # Stop once we have enough
+    if (length(selected) >= target_n) {
+      break
+    }
+    
+    # Observations available at this day
+    candidates <- available |>
+      filter(days_from_positive == d) |>
+      filter(!swab_id %in% selected)
+    
+    if (nrow(candidates) == 0) {
+      next
+    }
+    
+    # Number still needed
+    n_needed <- target_n - length(selected)
+    
+    # Sample as many as needed, or all available
+    n_to_sample <- min(n_needed, nrow(candidates))
+    
+    selected <- c(
+      selected,
+      candidates |>
+        slice_sample(n = n_to_sample) |>
+        pull(swab_id)
+    )
+  }
+  
+  # Safety check
+  if (length(selected) < target_n) {
+    warning(
+      paste0(
+        "Day ", day,
+        ": requested ", target_n,
+        " samples but only ",
+        length(selected),
+        " unique samples were available."
+      )
+    )
+  }
+  
+  selected
+}
+
+
+samples <- integer(0)
+
+for (day in 1:21) {
+  
+  new_samples <- sample_by_day(
+    day = day,
+    P0 = P0,
+    target_counts = P0_targets,
+    already_sampled = samples
+  )
+  
+  samples <- c(samples, new_samples)
+}
+```
+
+```{r}
+anyDuplicated(samples)
+```
+
+Extract the samples from $P_0$ to make $P_0^*$.
+
+```{r}
+P0_star <- P0 |>
+  filter(swab_id %in% samples) |>
+  group_by(ptid, illness_start_dt) |>
+  mutate(swabs_per_person_per_illness = n()) |>
+  ungroup()
+
+P0_star |>
+  distinct(ptid, illness_start_dt, swabs_per_person_per_illness) |>
+  summarize(median = median(swabs_per_person_per_illness),
+            mean = mean(swabs_per_person_per_illness),
+             perc_25 = quantile(swabs_per_person_per_illness, .25),
+            perc_75 = quantile(swabs_per_person_per_illness, .75),
+            min = min(swabs_per_person_per_illness),
+            max = max(swabs_per_person_per_illness)
+            ) |>
+  gt() |>
+  fmt_number(columns = mean, decimals = 3)
+```
+
+## Visualize $P_0^*$ next P_1.
+
+```{r}
+p0_plot <-
+  P0_star |>
+  ggplot(aes(days_from_positive)) +
+  geom_histogram(binwidth=1) +
+  theme_bw() +
+  labs(x = "Days from positive swab", y = "Count") +
+  labs(title = expression("Distribution of " ~ P[0]^"*"))
+
+```
+
+
+```{r fig.width=7, fig.height=4}
+p0_plot + p1_plot 
+```
+
+## Repeat until a tolerance is reached
+
+```{r}
+find_matching_P0 <- function(
+    P0,
+    target_mean,
+    target_counts,
+    tolerance = 0.1,
+    max_attempts = 10000
+) {
+  
+  # Track best solution
+  best_diff <- 1000
+  best_samples <- NULL
+  best_mean <- NA_real_
+  
+  for (attempt in 1:max_attempts) {
+    
+    samples <- integer(0)
+
+      for (day in 1:21) {
+  
+      new_samples <- sample_by_day(
+        day = day,
+        P0 = P0,
+        target_counts = P0_targets,
+        already_sampled = samples
+    )
+  
+    samples <- c(samples, new_samples)
+}
+    
+    # Get sampled P0 observations and recompute swabs per person per illness
+    P0_sample <- P0 |>
+      filter(swab_id %in% samples) |>
+      group_by(ptid, illness_start_dt) |>
+      mutate(swabs_per_person_per_illness = n()) |>
+      ungroup()
+    
+    # Calculate mean swabs per illness
+    sampled_mean <- P0_sample |>
+      distinct(ptid, illness_start_dt, swabs_per_person_per_illness) |>
+      summarize(mean = mean(swabs_per_person_per_illness)) 
+    
+    # Difference from P1 target
+    sample_diff <- abs(
+      sampled_mean - target_mean
+    ) |>
+      as.numeric()
+    
+    # Keep track of best solution
+    if (sample_diff < best_diff) {
+      
+      best_diff <- sample_diff
+      best_samples <- samples
+      best_mean <- sampled_mean
+    }
+    
+    # Check whether criterion is met
+    if (sample_diff < tolerance) {
+      
+      message(
+        "Solution found!",
+        "\nAttempt: ", attempt,
+        "\nP1 mean: ", round(target_mean, 3),
+        "\nP0 sample mean: ", round(sampled_mean, 3),
+        "\nDifference: ", round(sample_diff, 3),
+        "\nNumber sampled: ", length(samples)
+      )
+      
+      return(
+        P0 |>
+          filter(swab_id %in% samples)
+      )
+    }
+    
+    # Progress update every 1,000 attempts
+    if (attempt %% 10 == 0) {
+      message(
+        "Attempt ", attempt,
+        " | Best difference so far: ",
+        round(best_diff, 3)
+      )
+    }
+  }
+  
+  # If no solution met the criterion
+  warning(
+    paste0(
+      "No solution found within ",
+      max_attempts,
+      " attempts. ",
+      "Returning best solution found. ",
+      "P1 mean = ",
+      round(target_mean, 3),
+      "; P0 sample mean = ",
+      round(best_mean, 3),
+      "; difference = ",
+      round(best_diff, 3)
+    )
+  )
+  
+  return(
+    P0 |>
+      filter(swab_id %in% best_samples)
+  )
+}
+```
+
+```{r message=T, warning=T}
+P0_star_best <-
+  find_matching_P0(
+    P0,
+    target_mean,
+    target_counts,
+    tolerance = 0.01,
+    max_attempts = 10000
+)
+
+```
+
+```{r}
+p0_best_plot <-
+  P0_star_best |>
+  ggplot(aes(days_from_positive)) +
+  geom_histogram(binwidth=1) +
+  theme_bw() +
+  labs(x = "Days from positive swab", y = "Count") +
+  labs(title = expression("Distribution of " ~ P[0]^"*"))
+```
+
+
+```{r fig.width=7, fig.height=4}
+p0_best_plot + p1_plot 
+```
+
+## Save corrected swab dataset
+
+```{r}
+best_samples_to_remove <- 
+  P0 |>
+  filter(!(swab_id %in% P0_star_best$swab_id)) 
+
+dat_swab_minimum_corrected <- 
+  dat_swab_minimum |>
+  filter(!(swab_id %in% best_samples_to_remove$swab_id))
+
+saveRDS(dat_swab_minimum_corrected, here::here("data/derived/dat_swab_minimum_corrected.rds"))
+```
+

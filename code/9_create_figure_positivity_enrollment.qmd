@@ -4,7 +4,6 @@ format: html
 editor: visual
 ---
 
-
 ```{r}
 pacman::p_load(tidyverse,
                lubridate,
@@ -52,8 +51,6 @@ dat_dem_enrl <- read_rds(here::here("data/derived/dat_dem_enrl.rds"))
 dat_swab_minimum <- read_rds(here::here("data/derived/dat_swab_minimum.rds"))
 dat_swab_minimum_oa_sx <- read_rds(here::here("data/derived/dat_swab_minimum_oa_sx.rds"))
 ```
-
-
 
 ## Temp figure for swab positivity
 
@@ -197,7 +194,6 @@ weekly_pos <- dat2 |>
   )
 ```
 
-
 ```{r fig.height=6.5, fig.width=7}
 # scale 25% positivity to top of left axis
 max_pct <- 8
@@ -285,7 +281,6 @@ p
 
 ggsave(here::here("output/positivity.png"), width=8, height=7)
 ```
-
 
 # Enrollment numebrs over time
 
@@ -403,7 +398,6 @@ p <-
 p
 ```
 
-
 ```{r}
 library(patchwork)
 
@@ -473,7 +467,6 @@ x_lims <- as.Date(c("2022-06-01","2024-04-01"))
 weekly_swabs |> group_by(epi_week) |> summarize(n = sum(n_ptids)) |> left_join(enrollment_by_week) |> filter(n_enrolled < n)
 ```
 
-
 ```{r}
 
 pA1 <- ggplot(enrollment_by_week, aes(epi_week, n_enrolled)) +
@@ -531,7 +524,7 @@ pC_split <- weekly_pos |>
   ggplot(aes(epi_week, pct_pos, color = virus_collapsed)) +
   geom_line(linewidth = 1.1, alpha = .8) +
   scale_color_manual(values = virus_colors, name = "Virus") +
-  facet_wrap(~ virus_group, ncol = 1) +
+  facet_wrap(~ virus_group, ncol = 1, scales="free_y") +
   coord_cartesian(xlim = range(weekly_swabs$epi_week)) +
   labs(y = "Percent\npositivity (%)",
        caption = "Percentages for weeks with < n=100 enrollment numbers not shown.") +
@@ -541,11 +534,20 @@ pC_split <- weekly_pos |>
     axis.text.x  = element_blank(),
     axis.ticks.x = element_blank(),
     axis.title.y = element_text(angle = 0, vjust = 0.5)
+  ) +
+  labs(title = "Percent positivity by virus type")
+
+pA1 <- pA1 + labs(title = "Number of successful swabs per participant by enrollment week and age category")
+
+(pA1 / pC_split) +
+  plot_layout(heights = c(1, 2)) +
+  plot_annotation(
+    tag_levels = "A",
+    theme = theme(
+      plot.tag = element_text(face = "bold", size = 14)
+    )
   )
 ```
-
-
-
 
 ```{r fig.height=9}
 (pA / pB / pC) +
