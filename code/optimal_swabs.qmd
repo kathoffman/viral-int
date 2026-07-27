@@ -13,6 +13,7 @@ format:
     code-summary: "Show the code"
     toc: true
     toc-depth: 3
+    embed_resources: true
 ---
 
 # Definitions

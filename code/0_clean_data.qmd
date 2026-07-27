@@ -7,7 +7,7 @@ format:
     df_print: kable
     toc: true
     toc-depth: 3
-    # embed_resources: true
+    #embed_resources: true
 editor: source
 ---
 
@@ -22,7 +22,7 @@ knitr::opts_chunk$set(echo = T, warning=F, message=F)
 ```{r}
 pacman::p_load(tidyverse,
                lubridate,
-               data.table,
+               # data.table,
                RCurl, 
                conflicted, # Handles naming conflicts between packages
                waldo, 
@@ -36,7 +36,7 @@ pacman::p_load(tidyverse,
                gt,
                gtsummary, # Used for summarizing data and creating tables
                furrr,  
-               tidylog,
+               # tidylog,
                future,            # Parallelization
                gee, broom)          # Generalized estimating equations and tidying model results
 
@@ -44,9 +44,7 @@ plan(multisession) # Parallelization via future setup
 
 # Ensure that the `dplyr::filter` function is preferred in case of conflicts
 conflicts_prefer(dplyr::filter)
-
-# Resolving conflicts by prioritizing `tidylog` functions for logging transformations
-conflict_prefer_all("tidylog")
+conflict_prefer_all("tidyverse")
 
 set.seed(7)
 ```
@@ -406,9 +404,27 @@ dat_swab_minimum <-
           oa_hcov_oc43_pos = case_when(oa_cov_oc43 %in% 1:2 ~ 1,
                                      TRUE ~ 0)
          ) |>
-  select(ptid, swab_dt, oa_elig_sx, oa_elig_presx, cli_1:asx_cli_ari_ili,
-         ends_with("_pos")) |>
-  inner_join(dat_dem_enrl |> select(ptid, dob, age_at_study_start))
+  select(
+    ptid, swab_dt, 
+    oa_elig_sx, oa_elig_presx, 
+    cli_1:asx_cli_ari_ili,
+    ends_with("_pos")
+  ) |>
+  group_by(ptid, swab_dt) |>
+  # there are ~200 duplicate swab_dt and ptid columns; remove these by taking the max (i.e. if one positive one negative result, make it positive)
+  summarise(
+    across(ends_with("_pos"), ~ max(.x, na.rm = TRUE)),
+    across(
+      c(oa_elig_sx, oa_elig_presx, cli_1:asx_cli_ari_ili),
+      ~ first(.x)
+    ),
+    .groups = "drop"
+  ) |>
+  inner_join(
+    dat_dem_enrl |> 
+      select(ptid, dob, age_at_study_start),
+    by = "ptid"
+  )
   
 
 # For many of the viruses, we only care about the OA Sx or pre sx eligible swabs
