@@ -12,38 +12,10 @@ book:
     - index.qmd
     - code/0_clean_data.qmd
     - code/1a_make_illness_episodes.qmd
-    - part: "Illness episode descriptives"
-      chapters:
-        - code/1b_illness_episode_descriptives_14.qmd
-        - code/1b_illness_episode_descriptives_21.qmd
-        - code/1b_illness_episode_descriptives_28.qmd
-        - code/1b_illness_episode_descriptives_asyx_14.qmd
-        - code/1b_illness_episode_descriptives_14_collapsed.qmd
-    - part: "Secondary illness creation"
-      chapters:
-        - code/1c_secondary_illnesses_14.qmd
-        - code/1c_secondary_illnesses_21.qmd
-        - code/1c_secondary_illnesses_28.qmd
-        - code/1c_secondary_illnesses_asyx_14.qmd
-        - code/1c_secondary_illnesses_collapsed_14.qmd
-    - part: "TV Cox model fitting"
-      chapters:
-        - code/2_fit_tv_model_14.qmd
-        - code/2_fit_tv_model_21.qmd
-        - code/2_fit_tv_model_28.qmd
-        - code/2_fit_tv_model_14_asyx.qmd
-        - code/2_fit_tv_model_14_collapsed.qmd
-    - part: "Cox model results"
-      chapters:
-        - code/3_visualize_tv_model_14.qmd
-        - code/3_visualize_tv_model_21.qmd
-        - code/3_visualize_tv_model_28.qmd
-        - code/3_visualize_tv_model_14_reinfection.qmd
-        - code/3_visualize_tv_model_28_reinfection.qmd
-        - code/3_visualize_tv_model_14_collapsed_reinfection.qmd
-        - code/3_visualize_tv_model_14_washout_180.qmd
-        - code/3_visualize_tv_model_14_asyx.qmd
-        - code/3_visualize_tv_model_14_collapsed.qmd
+    - code/1b_all_illness_episode_descriptives.qmd
+    - code/1c_make_all_secondary_illnesses.qmd
+    - code/2_fit_all_tv_models.qmd
+    - code/3_visualize_all_tv_models.qmd
     - part: "Figures and Tables"
       chapters:
         - code/8_table_1.qmd
