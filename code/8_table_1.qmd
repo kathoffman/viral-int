@@ -10,6 +10,8 @@ format:
 editor: visual
 ---
 
+For the descriptives of illness episode, we are using the **CORRECTED** dataset.
+
 ```{r}
 library(tidyverse)
 library(gt)
@@ -18,13 +20,32 @@ library(gtsummary)
 
 ```{r}
 base_ids <- read_rds(here::here("data/derived/base_ids.rds"))
+dat_dem_enrl <- read_rds(here::here("data/derived/dat_dem_enrl.rds"))
+primary_one_row_secondary_each_col <- read_rds(here::here("data/derived/porsec_corrected_14.rds"))
+
+dat_dem_enrl |>
+  mutate(race_NHW = case_when(raceWhite == 1 & raceHisp == 0 ~ 1,
+                              TRUE ~ 0)) |>
+  count(race_NHW)
+
+var_followup <- base_ids |>
+  left_join(dat_dem_enrl |> select(ptid, withdrawal_date)) |>
+  mutate(end_date = pmin(withdrawal_date, as.Date("2024-03-31"), na.rm=T),
+         followup_time = difftime(end_date, enrolled_date, unit="days"),
+         person_years_followup = as.numeric(followup_time/365.25)) |>
+  select(ptid, person_years_followup)
+
+var_followup |> summarize(sum(person_years_followup))
+  
 ```
 
+## Table 1A
 
 ```{r}
 
 dat_tbl1 <- 
-  base_ids |> 
+  base_ids |>
+  left_join(var_followup) |>
   mutate(female = case_when(sex == 1 ~ 1, TRUE ~ 0),
          age_cat = fct_relevel(age_cat, "6 mo-1 yr","2-4 yr","5-11 yr","12-17 yr", "18-49 yr"),
          hh_members_cat = case_when(hh_members_cat == "Missing" ~ NA_character_, TRUE ~ hh_members_cat),
@@ -34,14 +55,16 @@ dat_tbl1 <-
   # select(female, everything(), -sex) |>
   select(# ptid, household_id,
          age_cat, female, attends_dsj,
-         hh_income_cat, hh_members_cat, hh_children_cat) |>
+         hh_income_cat, hh_members_cat, hh_children_cat,
+         person_years_followup) |>
  
   labelled::set_variable_labels(
    female = "Female",
     attends_dsj = "Attends daycare/school/job",
     hh_income_cat = "Household income",
     hh_members_cat = "Household size",
-    hh_children_cat = "Number of children in household"
+    hh_children_cat = "Number of children in household",
+   person_years_followup = "Person-years of followup"
   )
 
 t1 <- dat_tbl1 |>
@@ -55,3 +78,276 @@ t1
 gt::gtsave(as_gt(t1), here::here("output/table1.png"))
 ```
 
+```{r}
+illness_var <- primary_one_row_secondary_each_col |>
+  distinct(ptid) |>
+  mutate(at_least_one_sx_illness = 1)
+
+illness_count_var <-
+  primary_one_row_secondary_each_col |>
+  count(ptid) |> 
+  rename(n_sx_infections = n) 
+
+illness_count_per_illness_var <-
+  primary_one_row_secondary_each_col |>
+  count(ptid, primary_pathogen_illness_collapsed)  |>
+  pivot_wider(names_from = primary_pathogen_illness_collapsed,
+              values_from = n,
+              values_fill = 0,
+              names_glue = "illness_count_{primary_pathogen_illness_collapsed}") 
+
+dat_tbl1b <-
+  base_ids |>
+  select(ptid, age_cat, household_id) |>
+  left_join(illness_var) |>
+  left_join(illness_count_var) |>
+  left_join(illness_count_per_illness_var ) |>
+  left_join(var_followup) |>
+  replace_na(list(at_least_one_sx_illness = 0,
+                  n_sx_infections  = 0,
+                  at_least_one_of_each_illness = 0,
+                  n = 0)) |>
+  mutate(n_sx_infections_cat = case_when(n_sx_infections == 0 ~ "0",
+                                         n_sx_infections == 1 ~ "1",
+                                         n_sx_infections == 2 ~ "2",
+                                         n_sx_infections <= 5 ~ "3-5",
+                                         n_sx_infections <= 10 ~ "6-10",
+                                         n_sx_infections <= 15 ~ "11-15",
+                                         T ~ "16 or more"
+  ),
+       # Calculate total illnesses per person-year
+    illnesses_per_person_year = n_sx_infections / person_years_followup,
+
+    # Calculate each illness type per person-year
+    across(
+      starts_with("illness_count_"),
+      ~ .x / person_years_followup,
+      .names = "{.col}_per_person_year"
+    )
+ 
+  # n_cat = case_when(n == 0 ~ "0",
+  #                   n == 1 ~ "1",
+  #                   n == 2 ~ "2",
+  #                  n <= 5 ~ "3-5",
+  #                  n >= 6 ~ "6 or more")
+  ) |>
+  mutate(age_cat = fct_relevel(age_cat, "6 mo-1 yr","2-4 yr","5-11 yr","12-17 yr", "18-49 yr"),
+         n_sx_infections_cat  = fct_relevel(n_sx_infections_cat , "0","1","2","3-5","6-10"))
+
+dat_tbl1 <- 
+  base_ids |> 
+  mutate(female = case_when(sex == 1 ~ 1, TRUE ~ 0),
+         age_cat = fct_relevel(age_cat, "6 mo-1 yr","2-4 yr","5-11 yr","12-17 yr", "18-49 yr") ) |> #,
+  #  hh_members_cat = fct_relevel(hh_members_cat, "1","2-3","4-5","6 or more"),
+  # hh_income_cat = fct_relevel(hh_income_cat, "< 100K","100-200K")) |>
+  # select(female, everything(), -sex) |>
+  select(# ptid, household_id,
+    age_cat, female, attends_dsj,
+    hh_income_cat, hh_members_cat, hh_children_cat) |>
+  
+  labelled::set_variable_labels(
+    female = "Female",
+    attends_dsj = "Attends daycare/school/job",
+    hh_income_cat = "Household income",
+    hh_members_cat = "Household size",
+    hh_children_cat = "Number of children in household"
+  )
+
+t1 <- dat_tbl1 |>
+  # select(-ptid, -household_id, -sex, female) |>
+  tbl_summary(by=age_cat, missing="no") |>
+  add_overall() |>
+  bold_labels()
+
+# gt::gtsave(as_gt(t1), here::here("output/AB/table1_AB.png"))
+```
+
+
+```{r}
+dat_tbl1b |>
+  select(-ptid, -household_id, -n_sx_infections) |>
+      mutate(age_cat = fct_relevel(age_cat, "6 mo-1 yr","2-4 yr","5-11 yr","12-17 yr", "18-49 yr")) |>
+
+  labelled::set_variable_labels(at_least_one_sx_illness = "At least one symptomatic infection",
+                                n_sx_infections_cat = "Number of symptomatic infections",
+                                illnesses_per_person_year = "Symptomatic infections per person-year of followup") |>
+  tbl_summary(by=age_cat, missing="no") |>
+  add_overall() |>
+  bold_labels()
+```
+
+## Table 1B
+
+```{r}
+dat_tbl1b |>
+  select(age_cat,
+         person_years_followup,
+         at_least_one_sx_illness,
+         illnesses_per_person_year) |>
+      mutate(age_cat = fct_relevel(age_cat, "6 mo-1 yr","2-4 yr","5-11 yr","12-17 yr", "18-49 yr")) |>
+
+  labelled::set_variable_labels(person_years_followup = "Length of followup (years)",
+                                at_least_one_sx_illness = "At least one symptomatic infection detected",
+                                # n_sx_infections_cat = "Number of symptomatic infections",
+                                illnesses_per_person_year = "Symptomatic illness episodes per person-year of followup") |>
+  tbl_summary(by=age_cat, missing="no") |>
+  add_overall() |>
+  bold_labels()
+```
+
+
+```{r}
+illness_ever_by_illness_var <-
+  primary_one_row_secondary_each_col |>
+  distinct(ptid, primary_pathogen_illness_collapsed) |>
+  mutate(at_least_one_of_each_illness = 1)
+
+illness_count_by_illness_var <-
+  primary_one_row_secondary_each_col |>
+  count(ptid, primary_pathogen_illness_collapsed) 
+
+base_ids |>
+  select(ptid, age_cat) |>
+  inner_join(primary_one_row_secondary_each_col |> select(ptid, primary_pathogen_illness_collapsed)) |>
+  select(-ptid) |>
+      mutate(age_cat = fct_relevel(age_cat, "6 mo-1 yr","2-4 yr","5-11 yr","12-17 yr", "18-49 yr")) |>
+
+  labelled::set_variable_labels( primary_pathogen_illness_collapsed = "Number of illness episodes") |>
+  tbl_summary(by=age_cat, missing="no") |>
+  add_overall() |>
+  bold_labels()
+```
+
+
+## Distinct patients only
+
+```{r}
+base_ids |>
+  select(ptid, age_cat) |>
+  inner_join(primary_one_row_secondary_each_col |> select(ptid, primary_pathogen_illness_collapsed)) |>
+  distinct(ptid, age_cat,  primary_pathogen_illness_collapsed) |>
+      mutate(age_cat = fct_relevel(age_cat, "6 mo-1 yr","2-4 yr","5-11 yr","12-17 yr", "18-49 yr")) |>
+
+  select(-ptid) |>
+  labelled::set_variable_labels( primary_pathogen_illness_collapsed = "Number of participants with at least one illness episodes") |>
+  tbl_summary(by=age_cat, missing="no") |>
+  add_overall() |>
+  bold_labels()
+
+color_by_pct <- function(tbl,
+                         domain = c(0, 100),
+                         colors = c("#4575B4", "#FFFFBF", "#D73027"),
+                         gap_px = 16) {
+  # ^stat_[0-9]+$ now includes stat_0 (Overall), so it gets colored too
+  stat_cols <- names(tbl$table_body) |> stringr::str_subset("^stat_[0-9]+$")
+  
+  pct <- tbl$table_body |>
+    dplyr::transmute(dplyr::across(
+      dplyr::all_of(stat_cols),
+      ~ readr::parse_number(stringr::str_extract(.x, "(?<=\\()[^)]+"))
+    ))
+  
+  pal <- scales::col_numeric(colors, domain = domain)
+  
+  gt_tbl <- as_gt(tbl)
+  for (sc in stat_cols) {
+    for (i in which(!is.na(pct[[sc]]))) {
+      gt_tbl <- gt_tbl |>
+        tab_style(
+          cell_fill(color = pal(pct[[sc]][i])),
+          cells_body(columns = !!sc, rows = i)
+        )
+    }
+  }
+  
+  # # whitespace gap between Overall and the age-group columns
+  # if ("stat_0" %in% stat_cols) {
+  #   gt_tbl <- gt_tbl |>
+  #     cols_add(.gap = "", .after = "stat_0") |>
+  #     cols_label(.gap = "") |>
+  #     cols_width(.gap ~ px(gap_px))
+  # }
+  
+  gt_tbl
+}
+```
+
+
+## Colored tables
+
+### All illness episodes
+
+```{r}
+base_ids |>
+    select(ptid, age_cat) |>
+    inner_join(primary_one_row_secondary_each_col |> select(ptid, primary_pathogen_illness_collapsed)) |>
+    select(-ptid) |>
+    mutate(age_cat = fct_relevel(age_cat, "6 mo-1 yr","2-4 yr","5-11 yr","12-17 yr", "18-49 yr")) |>
+    
+    labelled::set_variable_labels(primary_pathogen_illness_collapsed = "Number of illness episodes") |>
+    tbl_summary(by = age_cat, missing = "no") |>
+    add_overall() |>
+    bold_labels() |>
+    color_by_pct()
+```
+
+### Distinct patients only
+
+```{r}
+base_ids |>
+    select(ptid, age_cat) |>
+    inner_join(primary_one_row_secondary_each_col |> select(ptid, primary_pathogen_illness_collapsed)) |>
+    mutate(age_cat = fct_relevel(age_cat, "6 mo-1 yr","2-4 yr","5-11 yr","12-17 yr", "18-49 yr")) |>
+    distinct(ptid, age_cat, primary_pathogen_illness_collapsed) |>
+    select(-ptid) |>
+    labelled::set_variable_labels(primary_pathogen_illness_collapsed = "Number of participants with at least one illness episodes") |>
+    tbl_summary(by = age_cat, missing = "no") |>
+    add_overall() |>
+    bold_labels() |>
+    color_by_pct()
+  
+  
+  # `percent = "row"` is the key addition — default is COLUMN %,
+  # so without it the colored numbers wouldn't be row percentages.
+```
+
+
+```{r}
+tbl <- dat_tbl1b |>
+    select(-ptid, -household_id, -n_sx_infections) |>
+        mutate(age_cat = fct_relevel(age_cat, "6 mo-1 yr","2-4 yr","5-11 yr","12-17 yr", "18-49 yr")) |>
+    labelled::set_variable_labels(
+      at_least_one_sx_illness = "At least one symptomatic infection",
+      n_sx_infections_cat = "Number of symptomatic infections"
+    ) |>
+    tbl_summary(by = age_cat, missing = "no") |>   # unchanged from yours
+    add_overall() |>
+    bold_labels()
+  
+  stat_cols <- names(tbl$table_body) |> stringr::str_subset("^stat_[1-9][0-9]*$")
+  
+  # pull the % gtsummary already computed out of each "n (p%)" cell
+  pct <- tbl$table_body |>
+    dplyr::transmute(dplyr::across(
+      dplyr::all_of(stat_cols),
+      ~ readr::parse_number(stringr::str_extract(.x, "(?<=\\()[^)]+"))
+    ))
+  
+  pal <- scales::col_numeric(c("#4575B4", "#FFFFBF", "#D73027"), domain = c(0, 100))
+  
+  gt_tbl <- as_gt(tbl)
+  for (sc in stat_cols) {
+    for (i in which(!is.na(pct[[sc]]))) {
+      gt_tbl <- gt_tbl |>
+        tab_style(
+          cell_fill(color = pal(pct[[sc]][i])),
+          cells_body(columns = !!sc, rows = i)
+        )
+    }
+  }
+  
+```
+
+```{r}
+gt_tbl
+```

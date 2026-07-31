@@ -69,6 +69,8 @@ porsec_collapsed_14 <- read_rds(here::here(wd, "porsec_collapsed_14.rds"))
 porsec_collapsed_28 <- read_rds(here::here(wd, "porsec_collapsed_28.rds"))
 porsec_asyx_14 <- read_rds(here::here(wd, "porsec_asyx_14.rds"))
 porsec_corrected_14 <- read_rds(here::here(wd, "porsec_corrected_14.rds"))
+porsec_corrected_asyx_14 <- read_rds(here::here(wd, "porsec_corrected_asyx_14.rds"))
+
 ```
 
 
@@ -100,7 +102,7 @@ episode_numbers <- function(primary_one_row_secondary_each_col){
   primary_one_row_secondary_each_col |>
   select(-ptid, -ends_with("dt")) |>
   # reorder the factor of primary_pathogen_illness by how common the illness is as a primary infection
-  mutate(primary_pathogen_illness = fct_infreq(primary_pathogen_illness)) |>
+  # mutate(primary_pathogen_illness = fct_infreq(primary_pathogen_illness)) |>
   select(primary_pathogen_illness,
          primary_pathogen_illness_episode_n,
          primary_pathogen_any_episode_n
@@ -119,7 +121,6 @@ episode_numbers <- function(primary_one_row_secondary_each_col){
 
 ```{r}
 porsec_14 |> episode_numbers()
-
 ```
 
 ### 21 days
@@ -160,6 +161,12 @@ porsec_asyx_14 |> episode_numbers()
 ```{r}
 porsec_corrected_14 |> episode_numbers()
 ```
+
+### Oversampling corrected, asyx, 14 days
+
+```{r}
+porsec_corrected_asyx_14 |> episode_numbers()
+```
 :::
 
 
@@ -170,7 +177,7 @@ sec_episode_numbers <- function(primary_one_row_secondary_each_col){
   primary_one_row_secondary_each_col |>
   select(-ptid, -ends_with("dt")) |>
   # reorder the factor of primary_pathogen_illness by how common the illness is as a primary infection
-  mutate(primary_pathogen_illness = fct_infreq(primary_pathogen_illness)) |>
+  # mutate(primary_pathogen_illness = fct_infreq(primary_pathogen_illness)) |>
   select(primary_pathogen_illness,
          starts_with("secondary_pathogen_illness_days") &
          ends_with("_N")
@@ -230,51 +237,1213 @@ porsec_asyx_14 |> episode_numbers()
 ```{r}
 porsec_corrected_14 |> episode_numbers()
 ```
+
+### Oversampling corrected, asyx, 14 days
+
+```{r}
+porsec_corrected_asyx_14 |> episode_numbers()
+```
 :::
 
-<!-- #### Types of pathogens -->
+## Types of pathogens
 
-<!-- ##### 7 days -->
 
-<!-- ```{r} -->
-<!-- days <- 7 -->
-<!-- prefix <- paste0("secondary_pathogen_illness_days_", days, "_") -->
 
-<!-- primary_one_row_secondary_each_col |> -->
-<!--   select(-ptid, -ends_with("dt"), -ends_with("_N")) |> -->
-<!--   mutate(primary_pathogen_illness_collapsed = fct_infreq(primary_pathogen_illness_collapsed)) |> -->
-<!--   select(primary_pathogen_illness_collapsed, -->
-<!--         starts_with(paste0("secondary_pathogen_illness_days_", days))) |> -->
-<!--   rename_with(~ str_remove(.x, prefix)) |> -->
-<!--   tbl_summary(by="primary_pathogen_illness_collapsed", -->
-<!--                 type = all_continuous() ~ "categorical" -->
+```{r}
+types_of_pathogens <- function(primary_one_row_secondary_each_col,
+                               days,
+                               denominator = c("primary", "secondary"),
+                               # palette = c("white", "#BFD7EA", "#6BAED6", "#08519C")
+                               palette = c("#FFFFFF", "#FCBBA1","#FB6A4A","#CB181D")
+                               ) {
 
-<!--             ) |> -->
-<!--   bold_labels() # |> -->
-<!--   # add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables) -->
-<!--   # bold_p() -->
-<!-- ``` -->
+  denominator <- match.arg(denominator)
 
-<!-- ##### 14 days -->
+  footnote <- switch(
+    denominator,
+    primary = paste(
+      "Row percentages: n / number of primary illnesses of that pathogen.",
+      "Rows need not sum to 100% — one primary illness may be followed by",
+      "more than one secondary pathogen."
+    ),
+    secondary = paste(
+      "Row percentages: n / total secondary illnesses following that primary",
+      "pathogen. Rows sum to 100%."
+    )
+  )
 
-<!-- ```{r} -->
-<!-- days <- 14 -->
-<!-- prefix <- paste0("secondary_pathogen_illness_days_", days, "_") -->
+  prefix <- paste0("secondary_pathogen_illness_days_", days, "_")
 
-<!-- primary_one_row_secondary_each_col |> -->
-<!--   select(-ptid, -ends_with("dt"), -ends_with("_N")) |> -->
-<!--   mutate(primary_pathogen_illness_collapsed = fct_infreq(primary_pathogen_illness_collapsed)) |> -->
-<!--   select(primary_pathogen_illness_collapsed, -->
-<!--         starts_with(paste0("secondary_pathogen_illness_days_", days))) |> -->
-<!--   rename_with(~ str_remove(.x, prefix)) |> -->
-<!--   tbl_summary(by="primary_pathogen_illness_collapsed", -->
-<!--                 type = all_continuous() ~ "categorical" -->
+  # Pathogens to include
+  pathogens <- c(
+    "SC2", "FLU", "RSV", "RV", "ADV",
+    "EV", "HMPV", "HCOV", "HPIV"
+  )
 
-<!--             ) |> -->
-<!--   bold_labels() # |> -->
-<!--   # add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables) -->
-<!--   # bold_p() -->
-<!-- ``` -->
+  # One row per primary illness; single 0/1 indicator per secondary pathogen
+  dat <-
+    primary_one_row_secondary_each_col |>
+    select(
+      primary_pathogen_illness_collapsed,
+      starts_with(prefix),
+      -ends_with("_N")
+    ) |>
+    rename_with(~ stringr::str_remove(.x, stringr::fixed(prefix)))
+
+  pathogens <- intersect(pathogens, names(dat))
+
+  dat <- dat |>
+    mutate(across(all_of(pathogens), ~ as.integer(!is.na(.x) & .x == 1)))
+
+  # Row denominator: number of primary illnesses of each type
+  n_primary <-
+    dat |>
+    count(primary_pathogen_illness_collapsed, name = "n_primary")
+
+  # Cell-level summary in long form
+  cells <-
+    dat |>
+    tidyr::pivot_longer(
+      cols      = all_of(pathogens),
+      names_to  = "secondary_pathogen",
+      values_to = "event"
+    ) |>
+    summarize(
+      n = sum(event),
+      .by = c(primary_pathogen_illness_collapsed, secondary_pathogen)
+    ) |>
+    left_join(n_primary, by = "primary_pathogen_illness_collapsed") |>
+    mutate(n_secondary = sum(n), .by = primary_pathogen_illness_collapsed) |>
+    mutate(
+      denom = if (denominator == "primary") n_primary else n_secondary,
+      pct   = if_else(denom > 0, n / denom, NA_real_),
+      label = if_else(
+        is.na(pct),
+        paste0(n, " (—)"),
+        paste0(n, " (", sprintf("%.1f", 100 * pct), "%)")
+      ),
+      secondary_pathogen = factor(secondary_pathogen, levels = pathogens)
+    )
+
+  label_cols <- paste0(pathogens, "_label")
+  pct_cols   <- paste0(pathogens, "_pct")
+
+  dat_display <-
+    cells |>
+    select(
+      primary_pathogen_illness_collapsed, n_primary,
+      secondary_pathogen, label, pct
+    ) |>
+    tidyr::pivot_wider(
+      id_cols     = c(primary_pathogen_illness_collapsed, n_primary),
+      names_from  = secondary_pathogen,
+      values_from = c(label, pct),
+      names_glue  = "{secondary_pathogen}_{.value}"
+    ) |>
+    relocate(
+      primary_pathogen_illness_collapsed,
+      n_primary,
+      all_of(label_cols),
+      all_of(pct_cols)
+    )
+
+  # One shared colour domain across the whole table
+  max_pct <- suppressWarnings(max(cells$pct, na.rm = TRUE))
+  if (!is.finite(max_pct) || max_pct <= 0) max_pct <- 1
+
+  dat_display |>
+    gt::gt() |>
+
+    gt::data_color(
+      columns        = all_of(pct_cols),
+      target_columns = all_of(label_cols),
+      palette        = palette,
+      domain         = c(0, max_pct),
+      na_color       = "white"
+    ) |>
+
+    gt::cols_hide(columns = all_of(pct_cols)) |>
+
+    gt::cols_label_with(
+      columns = all_of(label_cols),
+      fn      = ~ stringr::str_remove(.x, "_label$")
+    ) |>
+
+    gt::cols_label(
+      primary_pathogen_illness_collapsed = "Primary pathogen",
+      n_primary = "N"
+    ) |>
+
+    gt::tab_spanner(
+      label   = "Secondary pathogen, n (%)",
+      columns = all_of(label_cols)
+    ) |>
+
+    gt::tab_style(
+      style     = gt::cell_text(weight = "bold"),
+      locations = gt::cells_body(
+        columns = primary_pathogen_illness_collapsed
+      )
+    ) |>
+
+    gt::cols_align(align = "left",   columns = primary_pathogen_illness_collapsed) |>
+    gt::cols_align(align = "center", columns = all_of(label_cols)) |>
+
+    gt::tab_source_note(source_note = footnote)
+}
+```
+
+## Types of pathogens mega-function!
+
+```{r}
+types_of_pathogens <- function(primary_one_row_secondary_each_col,
+                               days,
+                               asyx = FALSE,
+                               denominator = c("primary", "secondary"),
+                               palette = "reds") {
+
+  denominator <- match.arg(denominator)
+
+  palettes <- list(
+    reds   = c("#FFFFFF", "#FCBBA1", "#FB6A4A", "#CB181D", "#67000D"),
+    ylorrd = c("#FFFFFF", "#FFF7BC", "#FEC44F", "#FD8D3C", "#E31A1C", "#800026")
+  )
+  if (is.character(palette) && length(palette) == 1L && palette %in% names(palettes)) {
+    palette <- palettes[[palette]]
+  }
+
+  asyx_pathogens <- c("SC2", "FLU", "RSV")
+
+  denom_note <- switch(
+    denominator,
+    primary = paste(
+      "Row percentages: n / number of primary illnesses of that pathogen.",
+      "Rows need not sum to 100% — one primary illness may be followed by",
+      "more than one secondary pathogen."
+    ),
+    secondary = paste(
+      "Row percentages: n / total secondary illnesses following that primary",
+      "pathogen. Rows sum to 100%."
+    )
+  )
+
+  asyx_note <- paste(
+    "*Asymptomatic infections are included. Asymptomatic ascertainment applies",
+    "only to SC2, FLU, and RSV; all other pathogens reflect symptomatic",
+    "illnesses only."
+  )
+
+  prefix <- paste0("secondary_pathogen_illness_days_", days, "_")
+
+  # Pathogens to include
+  pathogens <- c(
+    "SC2", "FLU", "RSV", "RV", "ADV",
+    "EV", "HMPV", "HCOV", "HPIV"
+  )
+
+  # One row per primary illness; single 0/1 indicator per secondary pathogen
+  dat <-
+    primary_one_row_secondary_each_col |>
+    select(
+      primary_pathogen_illness_collapsed,
+      starts_with(prefix),
+      -ends_with("_N")
+    ) |>
+    rename_with(~ stringr::str_remove(.x, stringr::fixed(prefix)))
+
+  pathogens <- intersect(pathogens, names(dat))
+
+  dat <- dat |>
+    mutate(across(all_of(pathogens), ~ as.integer(!is.na(.x) & .x == 1)))
+
+  # Pathogen display order — applies to both primary rows and secondary columns
+  pathogens <- c(
+    "SC2", "FLU", "RSV", "HCOV", "ADV",
+    "HMPV", "HPIV", "RV", "EV"
+  )
+
+  primary_order <- pathogens
+
+  # Restrict primary rows to pathogens with asymptomatic ascertainment
+  if (asyx) {
+    dat <- dat |>
+      filter(primary_pathogen_illness_collapsed %in% asyx_pathogens)
+
+    if (nrow(dat) == 0L) {
+      stop(
+        "asyx = TRUE left no rows; check how primary_pathogen_illness_collapsed ",
+        "codes SC2, FLU, and RSV."
+      )
+    }
+  }
+
+  dat <- dat |>
+    mutate(
+      primary_pathogen_illness_collapsed =
+        forcats::fct_drop(as.factor(primary_pathogen_illness_collapsed))
+    ) |>
+    mutate(
+      primary_pathogen_illness_collapsed =
+        forcats::fct_relevel(
+          primary_pathogen_illness_collapsed,
+          intersect(primary_order, levels(primary_pathogen_illness_collapsed))
+        )
+    ) |>
+    arrange(primary_pathogen_illness_collapsed)
+
+  # Row denominator: number of primary illnesses of each type
+  n_primary <-
+    dat |>
+    count(primary_pathogen_illness_collapsed, name = "n_primary")
+
+  # Cell-level summary in long form
+  cells <-
+    dat |>
+    tidyr::pivot_longer(
+      cols      = all_of(pathogens),
+      names_to  = "secondary_pathogen",
+      values_to = "event"
+    ) |>
+    summarize(
+      n = sum(event),
+      .by = c(primary_pathogen_illness_collapsed, secondary_pathogen)
+    ) |>
+    left_join(n_primary, by = "primary_pathogen_illness_collapsed") |>
+    mutate(n_secondary = sum(n), .by = primary_pathogen_illness_collapsed) |>
+    mutate(
+      denom = if (denominator == "primary") n_primary else n_secondary,
+      pct   = if_else(denom > 0, n / denom, NA_real_),
+      label = if_else(
+        is.na(pct),
+        paste0(n, " (—)"),
+        paste0(n, " (", sprintf("%.1f", 100 * pct), "%)")
+      ),
+      secondary_pathogen = factor(secondary_pathogen, levels = pathogens)
+    )
+
+  label_cols <- paste0(pathogens, "_label")
+  pct_cols   <- paste0(pathogens, "_pct")
+
+  dat_display <-
+    cells |>
+    select(
+      primary_pathogen_illness_collapsed, n_primary,
+      secondary_pathogen, label, pct
+    ) |>
+    tidyr::pivot_wider(
+      id_cols     = c(primary_pathogen_illness_collapsed, n_primary),
+      names_from  = secondary_pathogen,
+      values_from = c(label, pct),
+      names_glue  = "{secondary_pathogen}_{.value}"
+    ) |>
+    relocate(
+      primary_pathogen_illness_collapsed,
+      n_primary,
+      all_of(label_cols),
+      all_of(pct_cols)
+    )
+
+  # One shared colour domain across the whole table
+  max_pct <- suppressWarnings(max(cells$pct, na.rm = TRUE))
+  if (!is.finite(max_pct) || max_pct <= 0) max_pct <- 1
+
+  tab <-
+    dat_display |>
+    gt::gt() |>
+
+    gt::data_color(
+      columns        = all_of(pct_cols),
+      target_columns = all_of(label_cols),
+      palette        = palette,
+      domain         = c(0, max_pct),
+      na_color       = "white"
+    ) |>
+
+    gt::cols_hide(columns = all_of(pct_cols)) |>
+
+    gt::cols_label_with(
+      columns = all_of(label_cols),
+      fn      = ~ {
+        nm <- stringr::str_remove(.x, "_label$")
+        if_else(asyx & nm %in% asyx_pathogens, paste0(nm, "*"), nm)
+      }
+    ) |>
+
+    gt::cols_label(
+      primary_pathogen_illness_collapsed = "Primary pathogen",
+      n_primary = "N"
+    ) |>
+
+    gt::tab_spanner(
+      label   = "Secondary pathogen, n (%)",
+      columns = all_of(label_cols)
+    ) |>
+
+    gt::tab_style(
+      style     = gt::cell_text(weight = "bold"),
+      locations = gt::cells_body(
+        columns = primary_pathogen_illness_collapsed
+      )
+    ) |>
+
+    gt::cols_align(align = "left",   columns = primary_pathogen_illness_collapsed) |>
+    gt::cols_align(align = "center", columns = all_of(label_cols)) |>
+
+    gt::tab_source_note(source_note = denom_note)
+
+  if (asyx) {
+    tab <- tab |>
+      gt::text_transform(
+        locations = gt::cells_body(
+          columns = primary_pathogen_illness_collapsed
+        ),
+        fn = function(x) {
+          if_else(x %in% asyx_pathogens, paste0(x, "*"), x)
+        }
+      ) |>
+      gt::tab_source_note(source_note = asyx_note)
+  }
+
+  tab
+}
+```
+
+## VERSION 2
+
+```{r}
+types_of_pathogens <- function(primary_one_row_secondary_each_col,
+                               days,
+                               asyx = FALSE,
+                               denominator = c("primary", "secondary"),
+                               palette = "reds",
+                               domain = c(0, 0.5)) {
+
+  denominator <- match.arg(denominator)
+
+  stopifnot(
+    is.numeric(domain), length(domain) == 2L,
+    all(is.finite(domain)), domain[1] < domain[2]
+  )
+
+  palettes <- list(
+    reds   = c("#FFFFFF", "#FCBBA1", "#FB6A4A", "#CB181D", "#67000D"),
+    ylorrd = c("#FFFFFF", "#FFF7BC", "#FEC44F", "#FD8D3C", "#E31A1C", "#800026")
+  )
+  if (is.character(palette) && length(palette) == 1L && palette %in% names(palettes)) {
+    palette <- palettes[[palette]]
+  }
+
+  asyx_pathogens <- c("SC2", "FLU", "RSV")
+
+  denom_note <- switch(
+    denominator,
+    primary = paste(
+      "Row percentages: n / number of primary illnesses of that pathogen.",
+      "Rows need not sum to 100% — one primary illness may be followed by",
+      "more than one secondary pathogen."
+    ),
+    secondary = paste(
+      "Row percentages: n / total secondary illnesses following that primary",
+      "pathogen. Rows sum to 100%."
+    )
+  )
+
+  scale_note <- paste0(
+    "Fill scale is fixed at ", sprintf("%.0f", 100 * domain[1]), "%–",
+    sprintf("%.0f", 100 * domain[2]), "% and is comparable across tables. ",
+    "Cells outside this range are shown in the nearest end colour."
+  )
+
+  asyx_note <- paste(
+    "*Asymptomatic infections are included. Asymptomatic ascertainment applies",
+    "only to SC2, FLU, and RSV; all other pathogens reflect symptomatic",
+    "illnesses only."
+  )
+
+  prefix <- paste0("secondary_pathogen_illness_days_", days, "_")
+
+  # Pathogen display order — applies to both primary rows and secondary columns
+  pathogens <- c(
+    "SC2", "FLU", "RSV", "HCOV", "ADV",
+    "HMPV", "HPIV", "RV", "EV"
+  )
+
+  primary_order <- pathogens
+
+  # One row per primary illness; single 0/1 indicator per secondary pathogen
+  dat <-
+    primary_one_row_secondary_each_col |>
+    select(
+      primary_pathogen_illness_collapsed,
+      starts_with(prefix),
+      -ends_with("_N")
+    ) |>
+    rename_with(~ stringr::str_remove(.x, stringr::fixed(prefix)))
+
+  pathogens <- intersect(pathogens, names(dat))
+
+  dat <- dat |>
+    mutate(across(all_of(pathogens), ~ as.integer(!is.na(.x) & .x == 1)))
+
+  # Restrict primary rows to pathogens with asymptomatic ascertainment
+  if (asyx) {
+    dat <- dat |>
+      filter(primary_pathogen_illness_collapsed %in% asyx_pathogens)
+
+    if (nrow(dat) == 0L) {
+      stop(
+        "asyx = TRUE left no rows; check how primary_pathogen_illness_collapsed ",
+        "codes SC2, FLU, and RSV."
+      )
+    }
+  }
+
+  dat <- dat |>
+    mutate(
+      primary_pathogen_illness_collapsed =
+        forcats::fct_drop(as.factor(primary_pathogen_illness_collapsed))
+    ) |>
+    mutate(
+      primary_pathogen_illness_collapsed =
+        forcats::fct_relevel(
+          primary_pathogen_illness_collapsed,
+          intersect(primary_order, levels(primary_pathogen_illness_collapsed))
+        )
+    ) |>
+    arrange(primary_pathogen_illness_collapsed)
+
+  # Row denominator: number of primary illnesses of each type
+  n_primary <-
+    dat |>
+    count(primary_pathogen_illness_collapsed, name = "n_primary")
+
+  # Cell-level summary in long form
+  cells <-
+    dat |>
+    tidyr::pivot_longer(
+      cols      = all_of(pathogens),
+      names_to  = "secondary_pathogen",
+      values_to = "event"
+    ) |>
+    summarize(
+      n = sum(event),
+      .by = c(primary_pathogen_illness_collapsed, secondary_pathogen)
+    ) |>
+    left_join(n_primary, by = "primary_pathogen_illness_collapsed") |>
+    mutate(n_secondary = sum(n), .by = primary_pathogen_illness_collapsed) |>
+    mutate(
+      denom = if (denominator == "primary") n_primary else n_secondary,
+      pct   = if_else(denom > 0, n / denom, NA_real_),
+      fill  = pmin(pmax(pct, domain[1]), domain[2]),
+      label = if_else(
+        is.na(pct),
+        paste0(n, " (—)"),
+        paste0(n, " (", sprintf("%.1f", 100 * pct), "%)")
+      ),
+      secondary_pathogen = factor(secondary_pathogen, levels = pathogens)
+    )
+
+  label_cols <- paste0(pathogens, "_label")
+  fill_cols  <- paste0(pathogens, "_fill")
+
+  dat_display <-
+    cells |>
+    select(
+      primary_pathogen_illness_collapsed, n_primary,
+      secondary_pathogen, label, fill
+    ) |>
+    tidyr::pivot_wider(
+      id_cols     = c(primary_pathogen_illness_collapsed, n_primary),
+      names_from  = secondary_pathogen,
+      values_from = c(label, fill),
+      names_glue  = "{secondary_pathogen}_{.value}"
+    ) |>
+    relocate(
+      primary_pathogen_illness_collapsed,
+      n_primary,
+      all_of(label_cols),
+      all_of(fill_cols)
+    )
+
+  tab <-
+    dat_display |>
+    gt::gt() |>
+
+    gt::data_color(
+      columns        = all_of(fill_cols),
+      target_columns = all_of(label_cols),
+      palette        = palette,
+      domain         = domain,
+      na_color       = "white"
+    ) |>
+
+    gt::cols_hide(columns = all_of(fill_cols)) |>
+
+    gt::cols_label_with(
+      columns = all_of(label_cols),
+      fn      = ~ {
+        nm <- stringr::str_remove(.x, "_label$")
+        if_else(asyx & nm %in% asyx_pathogens, paste0(nm, "*"), nm)
+      }
+    ) |>
+
+    gt::cols_label(
+      primary_pathogen_illness_collapsed = "Primary pathogen",
+      n_primary = "N"
+    ) |>
+
+    gt::tab_spanner(
+      label   = "Secondary pathogen, n (%)",
+      columns = all_of(label_cols)
+    ) |>
+
+    gt::tab_style(
+      style     = gt::cell_text(weight = "bold"),
+      locations = gt::cells_body(
+        columns = primary_pathogen_illness_collapsed
+      )
+    ) |>
+
+    gt::cols_align(align = "left",   columns = primary_pathogen_illness_collapsed) |>
+    gt::cols_align(align = "center", columns = all_of(label_cols)) |>
+
+    gt::tab_source_note(source_note = denom_note) |>
+    gt::tab_source_note(source_note = scale_note)
+
+  if (asyx) {
+    tab <- tab |>
+      gt::text_transform(
+        locations = gt::cells_body(
+          columns = primary_pathogen_illness_collapsed
+        ),
+        fn = function(x) {
+          if_else(x %in% asyx_pathogens, paste0(x, "*"), x)
+        }
+      ) |>
+      gt::tab_source_note(source_note = asyx_note)
+  }
+
+  tab
+}
+```
+
+
+## Detected within 7 days
+::: {.panel-tabset}
+
+### Original (14 days)
+
+```{r}
+porsec_14 |> types_of_pathogens(7)
+```
+
+### 21 days
+
+```{r}
+porsec_21 |> types_of_pathogens(7)
+```
+
+
+### 28 days
+
+```{r}
+porsec_28 |> types_of_pathogens(7)
+```
+
+
+### Collapsed, 14 days
+
+```{r}
+porsec_collapsed_14 |> types_of_pathogens(7)
+```
+
+### Collapsed, 28 days
+
+```{r}
+porsec_collapsed_28 |> types_of_pathogens(7)
+```
+
+
+### Asymptomatics included, 14 days
+
+```{r}
+porsec_asyx_14 |> types_of_pathogens(7)
+```
+
+### Oversampling corrected, 14 days
+
+```{r}
+porsec_corrected_14 |> types_of_pathogens(7)
+```
+
+### Oversampling corrected, asyx, 14 days
+
+```{r}
+porsec_corrected_asyx_14 |> types_of_pathogens(7)
+```
+
+:::
+
+## Detected within 14 days
+
+
+::: {.panel-tabset}
+
+### Original (14 days)
+
+```{r}
+porsec_14 |> types_of_pathogens(14)
+
+```
+
+### 21 days
+
+```{r}
+porsec_21 |> types_of_pathogens(14)
+```
+
+
+### 28 days
+
+```{r}
+porsec_28 |> types_of_pathogens(14)
+```
+
+
+### Collapsed, 14 days
+
+```{r}
+porsec_collapsed_14 |> types_of_pathogens(14)
+```
+
+### Collapsed, 28 days
+
+```{r}
+porsec_collapsed_28 |> types_of_pathogens(14)
+```
+
+
+### Asymptomatics included, 14 days
+
+```{r}
+porsec_asyx_14 |> types_of_pathogens(14)
+```
+
+### Oversampling corrected, 14 days
+
+```{r}
+porsec_corrected_14 |> types_of_pathogens(14)
+```
+
+### Oversampling corrected, asyx, 14 days
+
+```{r}
+porsec_corrected_asyx_14 |> types_of_pathogens(14)
+```
+:::
+
+## Detected within 30 days
+
+
+::: {.panel-tabset}
+
+### Original (14 days)
+
+```{r}
+porsec_14 |> types_of_pathogens(30)
+
+```
+
+### 21 days
+
+```{r}
+porsec_21 |> types_of_pathogens(30)
+```
+
+
+### 28 days
+
+```{r}
+porsec_28 |> types_of_pathogens(30)
+```
+
+
+### Collapsed, 14 days
+
+```{r}
+porsec_collapsed_14 |> types_of_pathogens(30)
+```
+
+### Collapsed, 28 days
+
+```{r}
+porsec_collapsed_28 |> types_of_pathogens(30)
+```
+
+
+### Asymptomatics included, 14 days
+
+```{r}
+porsec_asyx_14 |> types_of_pathogens(30)
+```
+
+### Oversampling corrected, 14 days
+
+```{r}
+porsec_corrected_14 |> types_of_pathogens(30)
+```
+
+### Oversampling corrected, asyx, 14 days
+
+```{r}
+porsec_corrected_asyx_14 |> types_of_pathogens(30)
+```
+:::
+
+
+## Detected within 60 days
+
+
+::: {.panel-tabset}
+
+### Original (14 days)
+
+```{r}
+porsec_14 |> types_of_pathogens(60)
+
+```
+
+### 21 days
+
+```{r}
+porsec_21 |> types_of_pathogens(60)
+```
+
+
+### 28 days
+
+```{r}
+porsec_28 |> types_of_pathogens(60)
+```
+
+
+### Collapsed, 14 days
+
+```{r}
+porsec_collapsed_14 |> types_of_pathogens(60)
+```
+
+### Collapsed, 28 days
+
+```{r}
+porsec_collapsed_28 |> types_of_pathogens(60)
+```
+
+
+### Asymptomatics included, 14 days
+
+```{r}
+porsec_asyx_14 |> types_of_pathogens(60)
+```
+
+### Oversampling corrected, 14 days
+
+```{r}
+porsec_corrected_14 |> types_of_pathogens(60)
+```
+
+### Oversampling corrected, asyx, 14 days
+
+```{r}
+porsec_corrected_asyx_14 |> types_of_pathogens(60)
+```
+:::
+
+
+## Detected within 90 days
+
+
+::: {.panel-tabset}
+
+### Original (14 days)
+
+```{r}
+porsec_14 |> types_of_pathogens(90)
+
+```
+
+### 21 days
+
+```{r}
+porsec_21 |> types_of_pathogens(90)
+```
+
+
+### 28 days
+
+```{r}
+porsec_28 |> types_of_pathogens(90)
+```
+
+
+### Collapsed, 14 days
+
+```{r}
+porsec_collapsed_14 |> types_of_pathogens(90)
+```
+
+### Collapsed, 28 days
+
+```{r}
+porsec_collapsed_28 |> types_of_pathogens(90)
+```
+
+
+### Asymptomatics included, 14 days
+
+```{r}
+porsec_asyx_14 |> types_of_pathogens(90)
+```
+
+### Oversampling corrected, 14 days
+
+```{r}
+porsec_corrected_14 |> types_of_pathogens(90)
+```
+
+### Oversampling corrected, asyx, 14 days
+
+```{r}
+porsec_corrected_asyx_14 |> types_of_pathogens(90)
+```
+:::
+
+
+## Detected within 180 days
+
+
+::: {.panel-tabset}
+
+### Original (14 days)
+
+```{r}
+porsec_14 |> types_of_pathogens(180)
+
+```
+
+### 21 days
+
+```{r}
+porsec_21 |> types_of_pathogens(180)
+```
+
+
+### 28 days
+
+```{r}
+porsec_28 |> types_of_pathogens(180)
+```
+
+
+### Collapsed, 14 days
+
+```{r}
+porsec_collapsed_14 |> types_of_pathogens(180)
+```
+
+### Collapsed, 28 days
+
+```{r}
+porsec_collapsed_28 |> types_of_pathogens(180)
+```
+
+
+### Asymptomatics included, 14 days
+
+```{r}
+porsec_asyx_14 |> types_of_pathogens(180)
+```
+
+### Oversampling corrected, 14 days
+
+```{r}
+porsec_corrected_14 |> types_of_pathogens(180)
+```
+
+### Oversampling corrected, asyx, 14 days
+
+```{r}
+porsec_corrected_asyx_14 |> types_of_pathogens(180)
+```
+
+### A single table for the corrected data!! 'Figure' 3
+
+```{r}
+# Long-form cell summary for one input frame ----------------------------------
+
+.pathogen_cells <- function(dat, days, denominator, pathogens, restrict_to = NULL) {
+
+  prefix <- paste0("secondary_pathogen_illness_days_", days, "_")
+
+  d <-
+    dat |>
+    select(
+      primary_pathogen_illness_collapsed,
+      starts_with(prefix),
+      -ends_with("_N")
+    ) |>
+    rename_with(~ stringr::str_remove(.x, stringr::fixed(prefix)))
+
+  present <- intersect(pathogens, names(d))
+
+  d <- d |>
+    mutate(across(all_of(present), ~ as.integer(!is.na(.x) & .x == 1)))
+
+  if (!is.null(restrict_to)) {
+    d <- d |> filter(primary_pathogen_illness_collapsed %in% restrict_to)
+    if (nrow(d) == 0L) {
+      stop(
+        "Restriction left no rows; check how primary_pathogen_illness_collapsed ",
+        "codes ", paste(restrict_to, collapse = ", "), "."
+      )
+    }
+  }
+
+  n_primary <- d |> count(primary_pathogen_illness_collapsed, name = "n_primary")
+
+  d |>
+    tidyr::pivot_longer(
+      cols      = all_of(present),
+      names_to  = "secondary_pathogen",
+      values_to = "event"
+    ) |>
+    summarize(
+      n = sum(event),
+      .by = c(primary_pathogen_illness_collapsed, secondary_pathogen)
+    ) |>
+    left_join(n_primary, by = "primary_pathogen_illness_collapsed") |>
+    mutate(n_secondary = sum(n), .by = primary_pathogen_illness_collapsed) |>
+    mutate(
+      denom = if (denominator == "primary") n_primary else n_secondary,
+      pct   = if_else(denom > 0, n / denom, NA_real_)
+    )
+}
+
+
+# Stacked two-block table -----------------------------------------------------
+
+types_of_pathogens_stacked <- function(dat_all,
+                                       dat_asyx,
+                                       days,
+                                       denominator    = c("primary", "secondary"),
+                                       palette        = "reds",
+                                       domain         = c(0, 0.5),
+                                       mark_secondary = TRUE,
+                                       group_labels   = c(
+                                         "Symptomatic illnesses only",
+                                         "Asymptomatic infections included"
+                                       )) {
+
+  denominator <- match.arg(denominator)
+
+  stopifnot(
+    is.numeric(domain), length(domain) == 2L,
+    all(is.finite(domain)), domain[1] < domain[2]
+  )
+
+  palettes <- list(
+    reds   = c("#FFFFFF", "#FCBBA1", "#FB6A4A", "#CB181D", "#67000D"),
+    ylorrd = c("#FFFFFF", "#FFF7BC", "#FEC44F", "#FD8D3C", "#E31A1C", "#800026"),
+             greys      = c("#FFFFFF", "#E8E8E8", "#C6C6C6", "#949494", "#5C5C5C", "#252525"),
+        purplenavy = c("#FFFFFF", "#DEDCEC", "#ADA6D4", "#7160B0", "#443E86", "#1F2A56")
+
+  )
+  if (is.character(palette) && length(palette) == 1L && palette %in% names(palettes)) {
+    palette <- palettes[[palette]]
+  }
+
+  asyx_pathogens <- c("SC2", "FLU", "RSV")
+
+  # Pathogen display order — applies to both primary rows and secondary columns
+  pathogens <- c(
+    "SC2", "FLU", "RSV", "HCOV", "ADV",
+    "HMPV", "HPIV", "RV", "EV"
+  )
+
+  cells_all  <- .pathogen_cells(dat_all,  days, denominator, pathogens)
+  cells_asyx <- .pathogen_cells(dat_asyx, days, denominator, pathogens,
+                                restrict_to = asyx_pathogens)
+
+  # Keep only pathogens with a secondary column in both frames
+  pathogens <- intersect(
+    pathogens,
+    intersect(cells_all$secondary_pathogen, cells_asyx$secondary_pathogen)
+  )
+
+  cells <-
+    bind_rows(
+      cells_all  |> mutate(block = group_labels[1]),
+      cells_asyx |> mutate(block = group_labels[2])
+    ) |>
+    filter(secondary_pathogen %in% pathogens) |>
+    mutate(
+      block = factor(block, levels = group_labels),
+      secondary_pathogen = factor(secondary_pathogen, levels = pathogens),
+      primary_label = as.character(primary_pathogen_illness_collapsed),
+      primary_label = if_else(
+        block == group_labels[2] & primary_label %in% asyx_pathogens,
+        paste0(primary_label, "*"),
+        primary_label
+      ),
+      primary_pathogen_illness_collapsed = forcats::fct_relevel(
+        forcats::fct_drop(as.factor(primary_pathogen_illness_collapsed)),
+        intersect(
+          pathogens,
+          unique(as.character(primary_pathogen_illness_collapsed))
+        )
+      ),
+      # Clamp into the fixed domain so out-of-range cells take an end colour,
+      # not na_color
+      fill  = pmin(pmax(pct, domain[1]), domain[2]),
+      label = if_else(
+        is.na(pct),
+        paste0(n, " (\u2014)"),
+        paste0(n, " (", sprintf("%.1f", 100 * pct), "%)")
+      ),
+      label = if_else(
+        mark_secondary &
+          block == group_labels[2] &
+          secondary_pathogen %in% asyx_pathogens,
+        paste0(label, "*"),
+        label
+      )
+    ) |>
+    arrange(block, primary_pathogen_illness_collapsed)
+
+  label_cols <- paste0(pathogens, "_label")
+  fill_cols  <- paste0(pathogens, "_fill")
+
+  dat_display <-
+    cells |>
+    select(block, primary_label, n_primary, secondary_pathogen, label, fill) |>
+    tidyr::pivot_wider(
+      id_cols     = c(block, primary_label, n_primary),
+      names_from  = secondary_pathogen,
+      values_from = c(label, fill),
+      names_glue  = "{secondary_pathogen}_{.value}"
+    ) |>
+    relocate(block, primary_label, n_primary, all_of(label_cols), all_of(fill_cols))
+
+  denom_note <- switch(
+    denominator,
+    primary = paste(
+      "Row percentages: n / number of primary illnesses of that pathogen.",
+      "Rows need not sum to 100% \u2014 one primary illness may be followed by",
+      "more than one secondary pathogen."
+    ),
+    secondary = paste(
+      "Row percentages: n / total secondary illnesses following that primary",
+      "pathogen. Rows sum to 100%."
+    )
+  )
+
+  scale_note <- paste0(
+    "Fill scale is fixed at ", sprintf("%.0f", 100 * domain[1]), "\u2013",
+    sprintf("%.0f", 100 * domain[2]), "% and is comparable across blocks and ",
+    "across tables. Cells outside this range take the nearest end colour."
+  )
+
+  asyx_note <- paste(
+    "*Asymptomatic infections are included. Asymptomatic ascertainment applies",
+    "only to SC2, FLU, and RSV; all other pathogens reflect symptomatic",
+    "illnesses only."
+  )
+
+  dat_display |>
+    gt::gt(groupname_col = "block") |>
+
+    gt::row_group_order(groups = group_labels) |>
+
+    gt::data_color(
+      columns        = all_of(fill_cols),
+      target_columns = all_of(label_cols),
+      palette        = palette,
+      domain         = domain,
+      na_color       = "white"
+    ) |>
+
+    gt::cols_hide(columns = all_of(fill_cols)) |>
+
+    gt::cols_label_with(
+      columns = all_of(label_cols),
+      fn      = ~ stringr::str_remove(.x, "_label$")
+    ) |>
+
+    gt::cols_label(primary_label = "Primary pathogen", n_primary = "N") |>
+
+    gt::tab_spanner(
+      label   = paste("Secondary pathogen detected within", days, "days, n (%)"),
+      columns = all_of(label_cols)
+    ) |>
+
+    gt::cols_align(align = "left",   columns = primary_label) |>
+    gt::cols_align(align = "center", columns = c(n_primary, all_of(label_cols))) |>
+
+     gt::cols_width(
+      primary_label ~ gt::px(60),
+      n_primary     ~ gt::px(44),
+      matches("^[A-Z0-9]+_label$") ~ gt::px(55)
+    ) |>
+
+    gt::tab_style(
+      style     = gt::cell_text(weight = "bold"),
+      locations = gt::cells_body(columns = primary_label)
+    ) |>
+
+    gt::tab_style(
+      style     = gt::cell_text(weight = "bold", style = "italic"),
+      locations = gt::cells_row_groups()
+    ) |>
+
+    gt::tab_source_note(source_note = denom_note) |>
+    gt::tab_source_note(source_note = scale_note) |>
+    gt::tab_source_note(source_note = asyx_note) |>
+
+    gt::tab_options(
+      table.font.names             = c("Helvetica Neue", "Helvetica", "Arial", "sans-serif"),
+      table.font.size              = gt::px(11),
+      table.border.top.style       = "solid",
+      table.border.top.width       = gt::px(1),
+      table.border.top.color       = "black",
+      table.border.bottom.style    = "solid",
+      table.border.bottom.width    = gt::px(1),
+      table.border.bottom.color    = "black",
+      column_labels.border.top.style    = "none",
+      column_labels.border.bottom.style = "solid",
+      column_labels.border.bottom.width = gt::px(1),
+      column_labels.border.bottom.color = "black",
+      column_labels.font.weight    = "bold",
+      table_body.hlines.style      = "none",
+      table_body.border.top.style  = "none",
+      table_body.border.bottom.style = "solid",
+      table_body.border.bottom.width = gt::px(1),
+      table_body.border.bottom.color = "black",
+      row_group.border.top.style   = "none",
+      row_group.border.bottom.style = "none",
+      row_group.padding            = gt::px(10),
+      data_row.padding             = gt::px(3),
+      source_notes.font.size       = gt::px(9),
+      source_notes.padding         = gt::px(3),
+      source_notes.border.lr.style = "none"
+    )
+}
+```
+
+```{r}
+types_of_pathogens_stacked(porsec_corrected_14, porsec_corrected_asyx_14, 180, palette = "purplenavy")
+```
+
+:::
 
 
 <!-- ##### 30 days -->

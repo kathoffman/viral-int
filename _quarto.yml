@@ -10,14 +10,17 @@ book:
   date: last-modified
   chapters:
     - index.qmd
+   # - code/optimal_swabs.qmd
     - code/0_clean_data.qmd
     - code/1a_make_illness_episodes.qmd
     - code/1b_all_illness_episode_descriptives.qmd
     - code/1c_make_all_secondary_illnesses.qmd
+    - code/1d_all_secondary_illnesses_descriptives.qmd
     - code/2_fit_all_tv_models.qmd
-    - code/3_visualize_all_tv_models.qmd
+    - code/3_visualize_all_models.qmd
     - part: "Figures and Tables"
       chapters:
+        - code/7_testing_freq.qmd
         - code/8_table_1.qmd
         - code/9_create_figure_positivity_enrollment.qmd
         - code/9_positivity_timelines.qmd

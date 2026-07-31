@@ -45,11 +45,11 @@ conflict_prefer_all("tidylog")
 ```
 
 ```{r}
-dat_swab_minimum <- read_rds(here::here("data/derived/flat_files/dat_swab_minimum.rds"))
+dat_swab_minimum <- read_rds(here::here("data/derived/dat_swab_minimum_corrected.rds"))
 ```
 
 ```{r}
-primary_one_row_secondary_each_col <- read_rds(here::here("data/derived/primary_one_row_secondary_each_col_14.rds"))
+primary_one_row_secondary_each_col <- read_rds(here::here("data/derived/porsec_corrected_14.rds"))
 
 primary_one_row_secondary_each_col |> count(ptid) |> filter(n>15) |> pull(ptid)
 ```
@@ -68,7 +68,34 @@ illness_labels_cats <-
              str_detect(illness, "flu") ~ "flu",  
              str_detect(illness, "ev") ~ "ev",
              TRUE ~ illness_label
-                                 ))
+                                 )) |>
+  mutate(illness_label = case_match(
+    illness,
+    "oa_sars_cov_2_pos" ~ "SARS-CoV-2",
+    "oa_rsv_a_pos" ~ "RSV A",
+    "oa_rsv_b_pos" ~ "RSV B",
+    "oa_flu_a_h1_pos" ~ "Influenza A/H1",
+    "oa_flu_a_h3_pos" ~ "Influenza A/H3",
+    "oa_flu_a_noh1h3_pos" ~ "Influenza A",
+    "oa_flu_b_pos" ~ "Influenza B",
+    "oa_adv_pos" ~ "Adenovirus",
+    "oa_hpiv_1or2_pos" ~ "H. Parainfluenza 1/2",
+    "oa_hpiv_3or4_pos" ~ "H. Parainfluenza 3/4",
+    "oa_ev_pan_pos" ~ "Enterovirus Pan",
+    "oa_ev_d68_pos" ~ "Enterovirus D68",
+    "oa_rv_pos" ~ "Rhinovirus",
+    "oa_hcov_oc43_pos" ~ "H. Coronavirus OC43",
+    "oa_hcov_nl63_pos" ~ "H. Coronavirus NL63",
+    "oa_hcov_hku1_pos" ~ "H. Coronavirus HKU1",
+    "oa_hcov_229e_pos" ~ "H. Coronavirus 229E",
+    "oa_hmpv_pos" ~ "H. Metapneumovirus",
+    
+    .default = illness |> 
+      str_remove("^oa_") |>
+      str_remove("_pos$") |>
+      str_replace_all("_", " ") |>
+      str_to_title()
+  ))
 
 dat_swab_long <-
   dat_swab_minimum |>
@@ -269,89 +296,116 @@ shape_vals <- c(15, 16, 17, 18, 4, 8, 1, 2, 0, 5)
 names(shape_vals) <- illness_cat_levels
 
 # Panel-optimized variant — does NOT modify plot_illness_timeline()
-plot_illness_timeline_panel <- function(ptid_i, show_x_axis = FALSE) {
+plot_illness_timeline_panel <- function(ptid_i, participant_label,
+                                        show_x_axis = FALSE) {
+  
   plot_age <- dat_swab_long |>
     filter(ptid == ptid_i) |>
     distinct(age_at_enrollment) |>
-    pull()
-
+    mutate(
+      age = case_when(
+        age_at_enrollment < 1 ~ "6-12 months old",
+        age_at_enrollment < 2 ~ "1 year old",
+        TRUE ~ paste(round(age_at_enrollment, 0), "years old")
+      )
+    ) |>
+    pull(age) 
+  
   plot_data <- dat_swab_long |>
     filter(ptid == ptid_i, any_positive >= 1)
-
+  
   if (nrow(plot_data) == 0) return(NULL)
-
+  
   p <- plot_data |>
     ggplot() +
     geom_segment(
-      aes(x = first_swab_dt, xend = last_swab_dt,
-          y = illness_label, yend = illness_label),
-      linetype = "dashed", color = "gray60"
+      aes(
+        x = first_swab_dt, xend = last_swab_dt,
+        y = illness_label, yend = illness_label
+      ),
+      linetype = "dashed",
+      color = "gray60"
     ) +
-  geom_point(
-  aes(
-    x = swab_dt,
-    y = illness_label,
-    shape = illness_cat,
-    alpha = factor(positive),
-    size = factor(positive)
-  ),
-  color = "black"
-) +
-scale_shape_manual(
-  values = shape_vals,
-  limits = illness_cat_levels,
-  drop = FALSE,
-  name = "Illness category"
-) +
-scale_alpha_manual(values = c("0" = 0.15, "1" = 1), guide = "none") +
-scale_size_manual(values = c("0" = 0.5, "1" = 2.5), guide = "none") +
-# delete scale_color_manual(...)
+    geom_point(
+      aes(
+        x = swab_dt,
+        y = illness_label,
+        shape = illness_cat,
+        alpha = factor(positive),
+        size = factor(positive)
+      ),
+      color = "black"
+    ) +
+    scale_shape_manual(
+      values = shape_vals,
+      limits = illness_cat_levels,
+      drop = FALSE,
+      name = "Illness category"
+    ) +
     scale_x_date(
       date_labels = "%b %Y",
       limits = as.Date(c("2022-06-01", "2024-04-01"))
     ) +
-    scale_alpha_manual(values = c(0.15, 1), guide = "none") +
-    scale_size_manual(values = c(0.5, 2), guide = "none") +
+    scale_alpha_manual(
+      values = c("0" = 0.15, "1" = 1),
+      guide = "none"
+    ) +
+    scale_size_manual(
+      values = c("0" = 0.5, "1" = 2),
+      guide = "none"
+    ) +
     labs(
-      x = NULL, y = NULL,
-      tag = paste0("Age ", round(plot_age, 1))
+      x = NULL,
+      y = NULL,
+      title = paste0(participant_label, ": ", plot_age)
     ) +
     theme_bw(base_size = 9) +
     theme(
-      plot.tag          = element_text(size = 8, face = "plain", hjust = 0),
-      plot.tag.position = "left",
-      axis.text.y       = element_text(size = 7),
-      axis.text.x       = if (show_x_axis)
-                            element_text(size = 7, angle = 30, hjust = 1)
-                          else
-                            element_blank(),
-      axis.ticks.x      = if (show_x_axis) element_line() else element_blank(),
-      panel.grid.minor  = element_blank()
+      plot.title       = element_text(size = 8, face = "plain", hjust = 0),
+      axis.text.y      = element_text(size = 7),
+      axis.text.x      = if (show_x_axis)
+        element_text(size = 7, angle = 30, hjust = 1)
+      else
+        element_blank(),
+      axis.ticks.x     = if (show_x_axis)
+        element_line()
+      else
+        element_blank(),
+      panel.grid.minor = element_blank()
     )
-
+  
   return(p)
 }
 
+
 # --- Assemble ---
 
-selected_ptids <- selected_ptids[c(1,3, 8, 12, 15, 18)]
+selected_ptids <- selected_ptids[c(1, 3, 8, 12, 15, 18)]
 n <- length(selected_ptids)
+
 panel_plots <- imap(
   selected_ptids,
-  ~ plot_illness_timeline_panel(.x, show_x_axis = (.y == n))
+  ~ plot_illness_timeline_panel(
+    ptid_i = .x,
+    participant_label = paste0("Participant ", LETTERS[.y]),
+    show_x_axis = (.y == n)
+  )
 ) |>
-  compact()  # drop NULLs (no positives)
+  compact()
 
 fig <- wrap_plots(panel_plots, ncol = 1) +
   plot_layout(guides = "collect") &
-  theme(legend.position = "none",
-        legend.title     = element_text(size = 8),
-        legend.text      = element_text(size = 7),
-        legend.key.size  = unit(0.4, "cm"))
+  theme(
+    legend.position = "none",
+    legend.title = element_text(size = 8),
+    legend.text = element_text(size = 7),
+    legend.key.size = unit(0.4, "cm")
+  )
 ```
 
 ```{r fig.height=8}
 fig
+ggsave(here::here("output/fig2_participant_timelines.png"), width=7, height=9)
 ```
 
 ```{r}

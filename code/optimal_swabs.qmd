@@ -26,18 +26,17 @@ format:
 
 - **Goal:** Modify $P_0 \rightarrow P_0^*$ by removing swabs from $P_0$ and make it optimally resemble $P_1$. To do this, we create target summaries of the $P_0^*$ distribution using $P_1$ and the number of illness episodes of SARS-CoV-2 (SC2) we observe:
 
-  1. We want to have the same number of swabs in $P_0^*$ that matches the ratio of swabs per illness episodes $P_1$.
+  1.  We want to have the same number of swabs in $P_0^*$ that matches the ratio of swabs per illness episodes $P_1$.
 
-  $$\frac{23,767 \text{ total non SC2 post-infection swabs}}{9,465 \text{ total non SC2 illness episodes}} * 1,375 \text{ SC2 illness episodes} \approx 3,453 \text{ SC2 swabs}$$
-  Therefore, aim to have a total of approximately 3,453 swabs left in $P_0^*$.
- 
-  2. We want the **swabs per day** in $P_0^*$ to approximately match the proportional number of swabs per day observed in $P_1$. To do this:
-    
-    - Calculate the proportion of swabs per day for each $P_{1, k}$, then average this proportion. Multiple that proportion by the desired number of SC2 swabs ($3,453$). 
-  
-  3. We want the summary statistics of swabs per person per illness episode (e.g. median, mean) of $P_0^*$.to approximately match $P_1$.
-  
-    - Do this by calculating the summary statistics of swabs per person per illness episode in $P_1$ and iterating samples to create $P_0^*$ candidates until a tolerance, e.g. $| E[\text{swabs per person for } P_1 ] - E[\text{ swabs per person for } P_0^* ]| < \alpha$, is reached.
+  $$\frac{23,767 \text{ total non SC2 post-infection swabs}}{9,465 \text{ total non SC2 illness episodes}} * 1,375 \text{ SC2 illness episodes} \approx 3,453 \text{ SC2 swabs}$$ Therefore, aim to have a total of approximately 3,453 swabs left in $P_0^*$.
+
+  2.  We want the **swabs per day** in $P_0^*$ to approximately match the proportional number of swabs per day observed in $P_1$. To do this:
+
+  - Calculate the proportion of swabs per day for each $P_{1, k}$, then average this proportion. Multiple that proportion by the desired number of SC2 swabs ($3,453$).
+
+  3.  We want the summary statistics of swabs per person per illness episode (e.g. median, mean) of $P_0^*$.to approximately match $P_1$.
+
+  - Do this by calculating the summary statistics of swabs per person per illness episode in $P_1$ and iterating samples to create $P_0^*$ candidates until a tolerance, e.g. $| E[\text{swabs per person for } P_1 ] - E[\text{ swabs per person for } P_0^* ]| < \alpha$, is reached.
 
 ```{r}
 library(tidyverse)
@@ -92,8 +91,8 @@ P0 |>
   theme_bw() +
   labs(title = expression("Distribution of " ~ P[0]))
 ```
-## Create $P_1$
 
+## Create $P_1$
 
 ```{r}
 P1 <- 
@@ -133,7 +132,6 @@ P1 |>
     title = md("First 20 rows of *P*<sub>1</sub>")
   )
 ```
-
 
 ### Plot $P_1$
 
@@ -182,18 +180,17 @@ P0_targets |>
 ### Each illness
 
 ```{r}
-P1 |>
-  select(illness_collapsed, swabs_per_person_per_illness) |>
-  group_by(illness_collapsed) |>
-  summarize(median = median(swabs_per_person_per_illness),
-            mean = mean(swabs_per_person_per_illness),
-             perc_25 = quantile(swabs_per_person_per_illness, .25),
-            perc_75 = quantile(swabs_per_person_per_illness, .75),
-            min = min(swabs_per_person_per_illness),
-            max = max(swabs_per_person_per_illness)
-            ) |>
-  gt() |>
-  fmt_number(columns = mean, decimals = 3)
+
+target_swabs_per_day <-
+  P1 |>
+  distinct(ptid, illness_collapsed, illness_number, swabs_per_person_per_illness) |>
+  # group_by(illness_collapsed) |>
+  count(swabs_per_person_per_illness) |>
+  ungroup() |>
+  mutate(prop = n / sum(n)) |>
+  select(swabs_per_person_per_illness, target_prop = prop)
+
+target_swabs_per_day |> gt() |> fmt_number(target_prop, decimals = 3)
 ```
 
 ### Combining all illnesses
@@ -355,6 +352,9 @@ P0_star |>
             ) |>
   gt() |>
   fmt_number(columns = mean, decimals = 3)
+
+
+
 ```
 
 ## Visualize $P_0^*$ next P_1.
@@ -370,7 +370,6 @@ p0_plot <-
 
 ```
 
-
 ```{r fig.width=7, fig.height=4}
 p0_plot + p1_plot 
 ```
@@ -380,17 +379,16 @@ p0_plot + p1_plot
 ```{r}
 find_matching_P0 <- function(
     P0,
-    target_mean,
-    target_counts,
+    target_props,
+    target_counts = P0_targets,
     tolerance = 0.1,
     max_attempts = 10000
 ) {
   
   # Track best solution
-  best_diff <- 1000
+  best_diff <- 1000 # start with a very large and unrealistic diff
   best_samples <- NULL
-  best_mean <- NA_real_
-  
+
   for (attempt in 1:max_attempts) {
     
     samples <- integer(0)
@@ -400,12 +398,12 @@ find_matching_P0 <- function(
       new_samples <- sample_by_day(
         day = day,
         P0 = P0,
-        target_counts = P0_targets,
+        target_counts,
         already_sampled = samples
     )
   
     samples <- c(samples, new_samples)
-}
+      }
     
     # Get sampled P0 observations and recompute swabs per person per illness
     P0_sample <- P0 |>
@@ -414,24 +412,29 @@ find_matching_P0 <- function(
       mutate(swabs_per_person_per_illness = n()) |>
       ungroup()
     
-    # Calculate mean swabs per illness
-    sampled_mean <- P0_sample |>
+    P0_sample_swabs_per_day_props <-
+      P0_sample |>
       distinct(ptid, illness_start_dt, swabs_per_person_per_illness) |>
-      summarize(mean = mean(swabs_per_person_per_illness)) 
+      count(swabs_per_person_per_illness) |>
+      mutate(prop = n / sum(n)) |>
+      full_join(target_swabs_per_day) |>
+      mutate(
+        # If a swabs-per-person category is absent from P0,
+        # set its P0 proportion to 0
+        prop = replace_na(prop, 0),
+        diff_in_props = abs(prop - target_prop)
+      )
     
-    # Difference from P1 target
-    sample_diff <- abs(
-      sampled_mean - target_mean
-    ) |>
-      as.numeric()
+    # compute the maximum difference in sample proportions
+    sample_diff <- max(P0_sample_swabs_per_day_props$diff_in_props, na.rm=T)
     
     # Keep track of best solution
     if (sample_diff < best_diff) {
       
       best_diff <- sample_diff
       best_samples <- samples
-      best_mean <- sampled_mean
-    }
+
+          }
     
     # Check whether criterion is met
     if (sample_diff < tolerance) {
@@ -439,9 +442,9 @@ find_matching_P0 <- function(
       message(
         "Solution found!",
         "\nAttempt: ", attempt,
-        "\nP1 mean: ", round(target_mean, 3),
-        "\nP0 sample mean: ", round(sampled_mean, 3),
-        "\nDifference: ", round(sample_diff, 3),
+        # "\nP1 mean: ", round(target_mean, 3),
+        # "\nP0 sample mean: ", round(sampled_mean, 3),
+        # "\nDifference: ", round(sample_diff, 3),
         "\nNumber sampled: ", length(samples)
       )
       
@@ -468,11 +471,11 @@ find_matching_P0 <- function(
       max_attempts,
       " attempts. ",
       "Returning best solution found. ",
-      "P1 mean = ",
-      round(target_mean, 3),
-      "; P0 sample mean = ",
-      round(best_mean, 3),
-      "; difference = ",
+    #  "P1 mean = ",
+   #   round(target_mean, 3),
+   #   "; P0 sample mean = ",
+   #   round(best_mean, 3),
+   #   "; difference = ",
       round(best_diff, 3)
     )
   )
@@ -490,7 +493,7 @@ P0_star_best <-
     P0,
     target_mean,
     target_counts,
-    tolerance = 0.01,
+    tolerance = 0.25,
     max_attempts = 10000
 )
 
@@ -506,9 +509,40 @@ p0_best_plot <-
   labs(title = expression("Distribution of " ~ P[0]^"*"))
 ```
 
-
 ```{r fig.width=7, fig.height=4}
 p0_best_plot + p1_plot 
+```
+
+## Distribution of swabs per person
+
+```{r}
+p0_best_swab_plot <-
+  P0_star_best |>
+  group_by(ptid, illness_start_dt) |>
+  summarize(swabs_per_person_per_illness = n()) |>
+  ungroup() |>
+  ggplot(aes(swabs_per_person_per_illness)) +
+  geom_histogram(binwidth=1) +
+  theme_bw() +
+  labs(x = "Number of swabs per person per illness", y = "Count") +
+  labs(title = expression("Distribution of " ~ P[0]^"*"))
+
+p1_swab_plot <-
+  P1 |>
+  distinct(ptid, illness_collapsed, illness_number, swabs_per_person_per_illness) |>
+  # group_by(illness_collapsed) |>
+  #count(swabs_per_person_per_illness) |>
+  #ungroup() |>
+  #mutate(prop = n / sum(n))  |>
+  ggplot(aes(swabs_per_person_per_illness)) +
+  geom_histogram(binwidth=1) +
+  theme_bw() +
+  labs(x = "Number of swabs per person per illness", y = "Count") +
+  labs(title = expression("Distribution of " ~ P[1]))
+```
+
+```{r fig.width=7, fig.height=4}
+p0_best_swab_plot + p1_swab_plot
 ```
 
 ## Save corrected swab dataset
@@ -522,6 +556,11 @@ dat_swab_minimum_corrected <-
   dat_swab_minimum |>
   filter(!(swab_id %in% best_samples_to_remove$swab_id))
 
-saveRDS(dat_swab_minimum_corrected, here::here("data/derived/dat_swab_minimum_corrected.rds"))
-```
+dat_swab_minimum_oa_sx_corrected <- 
+  dat_swab_minimum_corrected |>
+  filter(oa_elig_sx == 1 | oa_elig_presx == 1)
 
+saveRDS(dat_swab_minimum_corrected, here::here("data/derived/dat_swab_minimum_corrected.rds"))
+saveRDS(dat_swab_minimum_oa_sx_corrected, here::here("data/derived/dat_swab_minimum_oa_sx_corrected.rds"))
+
+```

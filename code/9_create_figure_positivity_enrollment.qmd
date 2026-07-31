@@ -25,8 +25,6 @@ pacman::p_load(tidyverse,
                future,            # Parallelization
                gee, broom)          # Generalized estimating equations and tidying model results
 
-plan(multisession) # Parallelization via future setup
-
 # Ensure that the `dplyr::filter` function is preferred in case of conflicts
 conflicts_prefer(dplyr::filter)
 
@@ -48,8 +46,8 @@ study_end <- as.Date("2024-03-31")
 
 ```{r}
 dat_dem_enrl <- read_rds(here::here("data/derived/dat_dem_enrl.rds"))
-dat_swab_minimum <- read_rds(here::here("data/derived/dat_swab_minimum.rds"))
-dat_swab_minimum_oa_sx <- read_rds(here::here("data/derived/dat_swab_minimum_oa_sx.rds"))
+dat_swab_minimum <- read_rds(here::here("data/derived/dat_swab_minimum_corrected.rds"))
+dat_swab_minimum_oa_sx <- read_rds(here::here("data/derived/dat_swab_minimum_oa_sx_corrected.rds"))
 ```
 
 ## Temp figure for swab positivity
@@ -81,39 +79,15 @@ age_colors <- c(
 )
 
 virus_colors <- c(
-  "#D55E00",  # vermillion
-  "#F0E442",# yellow
+  "#D55E00",  # red-orange
   "#0072B2",  # blue
-  "#56B4E9",  # sky blue
   "#009E73",  # green
-  "#CC79A7",  # magenta
+  "#7B2CBF",  # purple
   "#E69F00",  # orange
-  "#000000",  # black
-  "#7F3C8D"  # purple
-)
-
-# virus_colors <- c(
-#    "#D55E00",
-#   "#0072B2",
-#   "#009E73",
-#   "#CC79A7",
-#   "#E69F00",
-#   "#56B4E9",
-#   "#F0E442",
-#   "#000000",
-#   "#999999"
-# )
-
-virus_colors <- c(
-  "#E41A1C",  # red
-  "navy",  # blue
-  "#4DAF4A",  # green
-  "#8E00C9",  # purple
-  "#FF7F00",  # orange
-  "yellow",  # brown
-  "#F7B2E1",  # pink
-  "gray65",  # gray
-  "#17BECF"   # teal
+  "red",  # brown
+  "#CC79A7",  # pink
+  "#666666",  # gray
+  "#00A6A6"   # teal
 )
 
 # identify virus columns
@@ -161,6 +135,7 @@ weekly_swabs <- dat2 |>
     n_ptids = n_distinct(ptid),
     .groups = "drop"
   ) 
+
 # total counts for scaling
 weekly_totals <- weekly_swabs |>
   group_by(epi_week) |>
@@ -191,7 +166,9 @@ weekly_pos <- dat2 |>
   summarize(
     pct_pos = mean(positive, na.rm = TRUE) * 100,
     .groups = "drop"
-  )
+  ) 
+# >
+ #  filter(epi_week > )
 ```
 
 ```{r fig.height=6.5, fig.width=7}
@@ -279,10 +256,10 @@ guides(
 
 p
 
-ggsave(here::here("output/positivity.png"), width=8, height=7)
+# ggsave(here::here("output/positivity.png"), width=8, height=7)
 ```
 
-# Enrollment numebrs over time
+# Enrollment numbers over time
 
 ```{r}
 library(tidyverse)
@@ -494,10 +471,10 @@ pA1 <- ggplot(enrollment_by_week, aes(epi_week, n_enrolled)) +
   theme(legend.position = "bottom", legend.box = "vertical")
   # theme(legend.position = "bottom")
 
-ggsave("positivity_panel.png", height=8, width=8)
+# ggsave("positivity_panel.png", height=8, width=8)
 ```
 
-```{r}
+```{r fig.height=8}
 # lookup: virus level -> panel. Names must match virus_collapsed levels exactly.
 group_lookup <- c(
   "SARS-CoV-2"          = "SARS-CoV-2 / Influenza / RSV",
@@ -511,18 +488,35 @@ group_lookup <- c(
   "H. Metapneumovirus"  = "HPIV / HCoV / HMPV"
 )
 
+group_lookup2 <- c(
+  "SARS-CoV-2"          = "group1",
+  "Influenza"           = "group2",
+  "RSV"                 = "group3",
+  "Rhinovirus"          = "group1",
+  "Adenovirus"          = "group2",
+  "Enterovirus"         = "group3",
+  "H. Parainfluenza"    = "group1",
+  "H. Coronavirus"      = "group2",
+  "H. Metapneumovirus"  = "group3" 
+  
+)
+
 pC_split <- weekly_pos |>
-  filter(epi_week > as.Date("2022-07-10")) |>
+  left_join(enrollment_by_week) |>
+  filter(n_enrolled > 250) |>
   mutate(
     virus_group = factor(
       group_lookup[as.character(virus_collapsed)],   # as.character() is essential — see below
       levels = c("SARS-CoV-2 / Influenza / RSV",
                  "Rhinovirus / Adenovirus / Enterovirus",
                  "HPIV / HCoV / HMPV")
-    )
+    ),
+    linegrps = group_lookup2[as.character(virus_collapsed)]
   ) |>
-  ggplot(aes(epi_week, pct_pos, color = virus_collapsed)) +
-  geom_line(linewidth = 1.1, alpha = .8) +
+  ggplot(aes(epi_week, pct_pos, color = virus_collapsed
+             #, linetype = linegrps
+             )) +
+  geom_line(linewidth = 1.1, alpha = 1) +
   scale_color_manual(values = virus_colors, name = "Virus") +
   facet_wrap(~ virus_group, ncol = 1, scales="free_y") +
   coord_cartesian(xlim = range(weekly_swabs$epi_week)) +
@@ -537,7 +531,7 @@ pC_split <- weekly_pos |>
   ) +
   labs(title = "Percent positivity by virus type")
 
-pA1 <- pA1 + labs(title = "Number of successful swabs per participant by enrollment week and age category")
+pA1 <- pA1 + labs(title = "Number of successful swabs per participant by enrollment week")
 
 (pA1 / pC_split) +
   plot_layout(heights = c(1, 2)) +
@@ -555,4 +549,21 @@ pA1 <- pA1 + labs(title = "Number of successful swabs per participant by enrollm
   coord_cartesian(xlim = x_lims)  &
   theme(legend.position = "bottom", legend.box = "vertical")
   # theme(legend.position = "bottom")
+```
+
+## Symptomatic positive swab descriptives
+
+```{r}
+dat_swab_minimum_oa_sx |>
+  summarise(
+    across(
+      ends_with("pos"),
+      ~ sum(.x, na.rm = TRUE)
+    )
+  ) |> 
+  tidyr::pivot_longer(
+    cols = everything(),
+    names_to = "virus",
+    values_to = "n_positive"
+  ) 
 ```

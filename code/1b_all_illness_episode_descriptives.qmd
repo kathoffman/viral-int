@@ -115,18 +115,20 @@ all_illness_episodes_mapped_collapsed_28 <-
   map_illnesses()
 
 # For the asymptomatic illness episodes, need to add back in the "regular" illness episodes before doing descriptives
-all_illness_episodes_mapped_asyx_14_tmp <-
+all_illness_episodes_mapped_asyx_14 <-
   read_rds(here::here(wd, "all_illness_episodes_mapped_asyx_14.rds")) |>
   map_illnesses()
 
-all_illness_episodes_mapped_asyx_14 <- 
-  all_illness_episodes_mapped_14 |>
-  filter(!(illness_collapsed %in% c("RSV","SC2", "FLU"))) |>
-  bind_rows(all_illness_episodes_mapped_asyx_14_tmp)
 
 all_illness_episodes_mapped_corrected_14 <-
   read_rds(here::here(wd, "all_illness_episodes_mapped_corrected_14.rds")) |>
   map_illnesses()
+
+
+all_illness_episodes_mapped_corrected_asyx_14 <-
+  read_rds(here::here(wd, "all_illness_episodes_mapped_corrected_asyx_14.rds")) |>
+  map_illnesses()
+
 ```
 
 
@@ -188,6 +190,12 @@ all_illness_episodes_mapped_asyx_14 |> count_total_illnesses()
 
 ```{r}
 all_illness_episodes_mapped_corrected_14 |> count_total_illnesses()
+```
+
+### Oversampling corrected, asyx only, 14 days
+
+```{r}
+all_illness_episodes_mapped_corrected_asyx_14 |> count_total_illnesses()
 ```
 :::
 
@@ -594,6 +602,12 @@ all_illness_episodes_mapped_asyx_14 |> days_dist_tbl()
 
 ```{r}
 all_illness_episodes_mapped_corrected_14 |> days_dist_tbl()
+```
+
+### Oversampling corrected, asyx only, 14 days
+
+```{r}
+all_illness_episodes_mapped_corrected_asyx_14 |> days_dist_tbl()
 ```
 :::
 

@@ -1,6 +1,5 @@
 ---
-title: "14 days washout"
-subtitle: "Run TV cox with and without enrollment washout period, first and reinfection"
+title: "Run all time-varying cox models"
 format:
   html:
     code-summary: "Show code"
@@ -61,7 +60,7 @@ conflicts_prefer(dplyr::filter)
 conflicts_prefer(ggplot2::geom_errorbarh)
 ```
 
-#### Load previously created datasets 
+#### Load previously created datasets
 
 ## Read in all the primary one row secondary each col (`porsec`) data frames
 
@@ -77,6 +76,8 @@ porsec_collapsed_14 <- read_rds(here::here(wd, "porsec_collapsed_14.rds"))
 porsec_collapsed_28 <- read_rds(here::here(wd, "porsec_collapsed_28.rds"))
 porsec_asyx_14 <- read_rds(here::here(wd, "porsec_asyx_14.rds"))
 porsec_corrected_14 <- read_rds(here::here(wd, "porsec_corrected_14.rds"))
+porsec_corrected_asyx_14 <- read_rds(here::here(wd, "porsec_corrected_asyx_14.rds"))
+
 ```
 
 ```{r}
@@ -622,27 +623,56 @@ run_all_tv_models <- function(primary_one_row_secondary_each_col) {
 
 ```
 
-results_collapsed_14 \<-
-
-```{r}
-tictoc::tic()
-results_14 <- run_all_tv_models(porsec_14)
-tictoc::toc()
-results_21 <- run_all_tv_models(porsec_21)
-results_28 <- run_all_tv_models(porsec_28)
-results_collapsed_14 <- run_all_tv_models(porsec_collapsed_14)
-results_collapsed_28 <- run_all_tv_models(porsec_collapsed_28)
-results_asyx_14 <- run_all_tv_models(porsec_asyx_14)
-results_corrected_14 <- run_all_tv_models(porsec_corrected_14)
-```
+# Sequentially run and save each slightly different results data frame.
 
 ```{r}
 out_dir <- "output"
+```
+
+
+```{r}
+results_14 <- run_all_tv_models(porsec_14)
 saveRDS(results_14, here::here(out_dir, "results_14.rds"))
+```
+
+
+```{r}
+results_21 <- run_all_tv_models(porsec_21)
 saveRDS(results_21, here::here(out_dir, "results_21.rds"))
+```
+
+
+```{r}
+results_28 <- run_all_tv_models(porsec_28)
 saveRDS(results_28, here::here(out_dir, "results_28.rds"))
+```
+
+
+```{r}
+results_collapsed_14 <- run_all_tv_models(porsec_collapsed_14)
 saveRDS(results_collapsed_14, here::here(out_dir, "results_collapsed_14.rds"))
+```
+
+
+```{r}
+results_collapsed_28 <- run_all_tv_models(porsec_collapsed_28)
 saveRDS(results_collapsed_28, here::here(out_dir, "results_collapsed_28.rds"))
+```
+
+
+```{r}
+results_asyx_14 <- run_all_tv_models(porsec_asyx_14)
 saveRDS(results_asyx_14, here::here(out_dir, "results_asyx_14.rds"))
+```
+
+
+```{r}
+results_corrected_14 <- run_all_tv_models(porsec_corrected_14)
 saveRDS(results_corrected_14, here::here(out_dir, "results_corrected_14.rds"))
+```
+
+
+```{r}
+results_corrected_asyx_14 <- run_all_tv_models(porsec_corrected_asyx_14)
+saveRDS(results_corrected_asyx_14, here::here(out_dir, "results_corrected_asyx_14.rds"))
 ```

@@ -1,5 +1,5 @@
 ---
-title: "Table 1"
+title: "Testing frequency +/- 3 weeks surrounding an infection"
 execute:
   echo: true
   warning: false
@@ -42,7 +42,7 @@ illness_episodes_mapped <- read_rds(here::here(wd, "all_illness_episodes_mapped_
   )) 
 ```
 
-# Before oversampling correction 
+# Before oversampling correction
 
 ## All swabs
 
@@ -125,7 +125,6 @@ episode_summary |>
   theme_bw() +
   scale_fill_manual(values = c("#4B2E83","#A4D6A7", "#509553"))
 ```
-
 
 ```{r width=7, height=4}
 episode_summary |>
@@ -291,7 +290,6 @@ episode_summary |>
   scale_fill_manual(values = c("#4B2E83","#A4D6A7", "#509553"))
 ```
 
-
 ```{r width=7, height=4}
 episode_summary |>
   group_by(illness_collapsed) |>
@@ -333,7 +331,6 @@ episode_summary |>
     )
   )
 ```
-
 
 ```{r}
 episode_summary <-
@@ -458,7 +455,6 @@ episode_summary |>
   scale_fill_manual(values = c("#4B2E83","#A4D6A7", "#509553"))
 ```
 
-
 ## All swabs
 
 ```{r}
@@ -540,7 +536,6 @@ episode_summary |>
   scale_fill_manual(values = c("#4B2E83","#A4D6A7", "#509553"))
 ```
 
-
 ```{r width=7, height=4}
 episode_summary |>
   group_by(illness_collapsed) |>
@@ -584,7 +579,6 @@ episode_summary |>
   )
 ```
 
-
 ```{r}
 episode_summary <-
   swabs_near_illness |>
@@ -627,7 +621,6 @@ episode_summary |>
   )) +
   theme_bw()
 ```
-
 
 ## OA Results only
 
@@ -710,7 +703,6 @@ episode_summary |>
   scale_fill_manual(values = c("#4B2E83","#A4D6A7", "#509553"))
 ```
 
-
 ```{r width=7, height=4}
 episode_summary |>
   group_by(illness_collapsed) |>
@@ -753,7 +745,6 @@ episode_summary |>
     )
   )
 ```
-
 
 ```{r}
 episode_summary <-

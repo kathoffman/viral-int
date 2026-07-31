@@ -1,0 +1,408 @@
+---
+title: "Assessing sample sizes to determine true rates and risks of reinfection"
+author: "Kat Hoffman"
+editor: visual
+
+execute:
+  echo: false
+
+format:
+  html:
+    toc: true
+    embed-resources: true
+    title-block-banner: true
+    css: styles.scss
+---
+
+**Question:** How many samples would we need to sequence to do a proper reinfection analysis in CASCADIA?
+
+Each graph shows the participant timelines for *any participant with >1 positive swab for a given virus*. The dashed lines are at 7, 14, 21, 30, 60, ... days after the first positive swab for that virus. Below the graph, you can see the maximum number of swabs that could be sequenced to help identify reinfection up until a specific time point.
+
+<!-- Load in datasets and libraries. -->
+
+```{r warning=F, message=F}
+library(tidyverse)
+library(gt)
+library(patchwork)
+
+dat_swab_minimum <- read_rds(here::here("data/derived/dat_swab_minimum.rds"))
+
+map_illnesses <- function(illness_episodes_mapped) {
+  
+  all_illness_episodes <-
+    illness_episodes_mapped |>
+    group_by(ptid) |>
+    arrange(illness_start_dt) |>
+    mutate(any_episode_n = row_number()) |>
+    ungroup() |>
+    left_join(base_ids |> select(ptid, age, age_cat), by = "ptid") |>
+    mutate(
+      illness_collapsed = case_when(
+        str_detect(illness, "hpiv") ~ "HPIV",
+        str_detect(illness, "adv")  ~ "ADV",
+        str_detect(illness, "ev")   ~ "EV",
+        str_detect(illness, "flu")  ~ "FLU",
+        str_detect(illness, "hcov") ~ "HCOV",
+        str_detect(illness, "hmpv") ~ "HMPV",
+        str_detect(illness, "rhino") ~ "RV",
+        str_detect(illness, "rsv") ~ "RSV",
+        str_detect(illness, "sars") ~ "SC2"
+      )
+    ) |>
+    group_by(illness_collapsed) |>
+    mutate(episode_collapsed_n = row_number()) |>
+    ungroup()
+  
+  
+}
+```
+
+
+```{r}
+create_dat_plot <- function(positive_columns) {
+  
+  # Create data for plotting
+  dat_plot <- 
+    dat_swab_minimum |> 
+    select(ptid, swab_dt, all_of(positive_columns)) |>
+    mutate(
+      positive = if_any(
+        all_of(positive_columns),
+        ~ .x == 1
+      )
+    ) |>
+    filter(positive) |>
+    group_by(ptid) |>
+    mutate(
+      first_swab_dt = min(swab_dt, na.rm = TRUE),
+      n_positives = n()
+    ) |>
+    filter(n_positives > 1) |>
+    ungroup() |>
+    mutate(
+      days_from_first_swab = as.numeric(swab_dt - first_swab_dt),
+      ptid = fct_drop(factor(ptid))
+    )
+  
+  return(dat_plot)
+}
+
+create_cutoffs <- function(dat_plot) {
+  
+  # Define cutoffs
+  cutoffs <- c(
+    7, 14, 21,
+    seq(
+      30,
+      ceiling(max(dat_plot$days_from_first_swab) / 30) * 30,
+      by = 30
+    )
+  ) |>
+    sort() |>
+    unique()
+  
+  return(cutoffs)
+}
+
+
+create_cutoff_counts <- function(dat_plot, cutoffs) {
+  
+  # Calculate cumulative number of swabs at each cutoff
+  cutoff_counts <- tibble(
+    cutoff = cutoffs
+  ) |>
+    mutate(
+      n_swabs = map_int(
+        cutoff,
+        \(x) sum(dat_plot$days_from_first_swab <= x)
+      )
+    )
+  
+  return(cutoff_counts)
+}
+  
+
+
+create_plot <- function(dat_plot, cutoffs, cutoff_counts){
+  # Main plot
+p_main <- 
+  dat_plot |>
+  ggplot(aes(days_from_first_swab, ptid, group = ptid)) +
+  geom_point(size=.8) +
+  geom_line() +
+  geom_vline(
+    data = cutoff_counts,
+    aes(xintercept = cutoff),
+    linetype = "dashed",
+    color = "gray50"
+  ) +
+  scale_x_continuous(
+    breaks = cutoffs,
+    expand = expansion(mult = c(0.01, 0.05))
+  ) +
+  labs(
+    x = "Days from first positive swab",
+    y = "Participant"
+  ) +
+  theme_classic() +
+  theme(
+    text = element_text(size = 9),
+    axis.title = element_text(size = 9),
+    axis.text = element_text(size = 7),
+    axis.text.y = element_text(size = 5),
+    plot.title = element_text(size = 10)
+  )
+
+return(p_main)
+}
+
+create_table <- function(dat_plot, cutoffs, cutoff_counts){
+
+# Create real gt table
+p_table <- 
+  cutoff_counts |>
+  mutate(
+    cutoff = paste0(cutoff, " days")
+  ) |>
+  gt() |>
+  cols_label(
+    cutoff = "Days",
+    n_swabs = "N swabs"
+  ) |>
+  tab_header(
+    title = "Cumulative swabs"
+  ) |>
+  tab_options(
+    table.font.size = px(10),
+    heading.title.font.size = px(10),
+    heading.title.font.weight = "bold",
+    column_labels.font.size = px(9),
+    data_row.padding = px(2),
+    table.border.top.width = px(0),
+    table.border.bottom.width = px(0),
+    column_labels.border.top.width = px(0),
+    column_labels.border.bottom.width = px(1)
+  )
+
+return(p_table)
+}
+
+
+create_table2 <- function(dat_plot, cutoffs, cutoff_counts) {
+  
+  # Create horizontal table
+  p_table <- 
+    cutoff_counts |>
+    t() |>
+    as.data.frame() |>
+    janitor::row_to_names(row_number = 1) |>
+    tibble::rownames_to_column(var = "measure") |>
+    dplyr::mutate(
+      measure = dplyr::recode(
+        measure,
+        cutoff = "Cutoff (days)",
+        n_swabs = "N swabs"
+      )
+    ) |>
+    gt(rowname_col = "measure") |>
+    tab_options(
+      table.font.size = px(12),
+      heading.title.font.size = px(14),
+      heading.title.font.weight = "bold",
+      column_labels.font.size = px(12),
+      column_labels.font.weight = "bold",
+      row_group.font.size = px(12),
+      data_row.padding = px(6),
+      table.border.top.width = px(0),
+      table.border.bottom.width = px(0),
+      column_labels.border.top.width = px(0),
+      column_labels.border.bottom.width = px(1)
+    )
+  
+  return(p_table)
+}
+
+
+# create_table <- function(dat_plot, cutoffs, cutoff_counts){
+#   
+# }
+
+create_combined_plot_table <- function(p_main, p_table2) {
+  
+  p_main / 
+    wrap_table(p_table2) +
+    plot_layout(
+      heights = c(5, 1)
+    ) +
+    plot_annotation(
+      title = "Repeat positive swabs",
+      theme = theme(
+        plot.title = element_text(
+          size = 14,
+          face = "bold",
+          hjust = 0.5
+        )
+      )
+    )
+}
+```
+
+
+```{r}
+run_reinfection_pipeline <- function(positive_columns){
+  
+  dat_plot <- create_dat_plot(positive_columns)
+  
+  cutoffs <- create_cutoffs(dat_plot)
+  
+  cutoff_counts <- create_cutoff_counts(dat_plot, cutoffs)
+  
+  p_main <- create_plot(dat_plot, cutoffs, cutoff_counts)
+  
+  p_table <- create_table(dat_plot, cutoffs, cutoff_counts)
+    p_table2 <- create_table2(dat_plot, cutoffs, cutoff_counts)
+
+  p_combined <- create_combined_plot_table(p_main, p_table2)
+  
+  list(
+    dat_plot = dat_plot,
+    cutoffs = cutoffs,
+    cutoff_counts = cutoff_counts,
+    p_main = p_main,
+    p_table = p_table,
+     p_table2 = p_table2,
+    p_combined = p_combined
+  )
+}
+
+virus_columns <- list(
+  "RSV A" = "oa_rsv_a_pos",
+  "RSV B" = "oa_rsv_b_pos",
+  "Influenza A H1" = "oa_flu_a_h1_pos",
+  "Influenza A H3" = "oa_flu_a_h3_pos",
+  "Influenza A, Not H1 or H3" = "oa_flu_a_noh1h3_pos",
+  "Influenza A, any" = c("oa_flu_a_h1_pos","oa_flu_a_h3_pos","oa_flu_a_noh1h3_pos"),
+  "Influenza B" = "oa_flu_b_pos",
+  "SARS-CoV-2" = "oa_sars_cov_2_pos",
+  "Enterovirus D68" = "oa_ev_d68_pos",
+  "Enterovirus Pan" = "oa_ev_pan_pos",
+  "HPIV 1 or 2" = "oa_hpiv_1or2_pos",
+  "HPIV 3 or 4" = "oa_hpiv_3or4_pos",
+  "Rhinovirus" = "oa_rhinovirus_pos",
+  "Adenovirus" = "oa_adv_pos",
+  "HMPV" = "oa_hmpv_pos",
+  "HCOV NL63" = "oa_hcov_nl63_pos",
+  "HCOV 229E" = "oa_hcov_229e_pos",
+  "HCOV HKU1" = "oa_hcov_hku1_pos",
+  "HCOV OC43" = "oa_hcov_oc43_pos",
+  "HCOV, any" = c("oa_hcov_nl63_pos", "oa_hcov_229e_pos", "oa_hcov_hku1_pos", "oa_hcov_oc43_pos")
+)
+```
+
+```{r results="asis"}
+results <- purrr::map(
+  virus_columns,
+  run_reinfection_pipeline
+)
+
+for (virus in names(results)) {
+  
+  n_ptids <- dplyr::n_distinct(
+    results[[virus]]$dat_plot$ptid
+  )
+  
+  fig_height <- min(
+    20,
+    max(5, n_ptids * 0.1)
+  )
+  
+  cat(
+  knitr::knit_child(
+    text = paste0(
+      "## ", virus, "\n\n",
+      "```{r}\n",
+      "#| fig-height: ", fig_height, "\n",
+      "#| fig-width: 10\n",
+      "knitr::knit_print(results[['", virus, "']]$p_combined)\n",
+      "```\n"
+    ),
+    envir = environment(),
+    quiet = TRUE
+  )
+)
+  
+}
+```
+
+```{r}
+big_pt <- purrr::imap_dfr(results, ~{
+  .x$cutoff_counts |>
+    t() |> 
+    as.data.frame() |>
+    janitor::row_to_names(row_number = 1) 
+
+})
+
+cutoff_counts_joined <-
+  imap(results, ~
+    .x$cutoff_counts |>
+      rename(!!.y := n_swabs)
+  ) |>
+  reduce(full_join, by = "cutoff") |>
+  arrange(cutoff) |>
+  fill(-cutoff, .direction = "down") |>
+  select(-`Influenza A, any`,
+         -`HCOV, any`) |>
+  mutate(
+    TOTAL = rowSums(pick(-cutoff), na.rm = TRUE)
+  )
+```
+
+# One table with all viruses
+
+The columns show the cutoffs (7, 14, 21, 30, etc.) that one might be interested in characterizing same infection versus reinfection up to that number of days.
+
+The rows show each virus, and the total is at the bottom of the table.
+
+
+```{r}
+total_tbl <- cutoff_counts_joined |>
+  t() |>
+  as.data.frame() |>
+  janitor::row_to_names(row_number = 1) |>
+  rownames_to_column(var = "Pathogen") |>
+  gt(rowname_col = "Pathogen") |>
+  tab_style(
+    style = cell_text(weight = "bold"),
+    locations = cells_stub()
+  ) |>
+  tab_style(
+    style = cell_text(weight = "bold"),
+    locations = cells_column_labels(everything())
+  ) |>
+  tab_style(
+  style = cell_borders(
+    sides = "top",
+    color = "black",
+    weight = px(2)
+  ),
+  locations = cells_body(rows = Pathogen == "TOTAL")
+) |>
+tab_style(
+  style = list(
+    cell_fill(color = "#4B9CD3"),   # UW light blue
+    cell_text(weight = "bold", color = "white")
+  ),
+  locations = list(
+    cells_stub(rows = "TOTAL"),
+    cells_body(rows = Pathogen == "TOTAL")
+  )
+) |>
+  tab_header("Counts of all potential swabs to be tested to verify illness episode categorization",
+             "Counts shown by virus and overall")
+
+total_tbl
+```
+
+
+
