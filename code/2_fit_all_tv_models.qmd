@@ -69,7 +69,7 @@ These were created in `1c_make_all_secondary-illness.rmd`.
 ```{r}
 wd <- "data/derived/"
 
-porsec_14 <- read_rds(here::here(wd, "porsec_14.rds"))
+porsec_before_correction_14 <- read_rds(here::here(wd, "porsec_before_correction_14.rds"))
 porsec_21  <- read_rds(here::here(wd, "porsec_21.rds"))
 porsec_28  <- read_rds(here::here(wd, "porsec_28.rds"))
 porsec_collapsed_14 <- read_rds(here::here(wd, "porsec_collapsed_14.rds"))
@@ -82,7 +82,7 @@ porsec_corrected_asyx_14 <- read_rds(here::here(wd, "porsec_corrected_asyx_14.rd
 
 ```{r}
 
-all_pathogens <- unique(porsec_14$primary_pathogen_illness_collapsed)
+all_pathogens <- unique(porsec_before_correction_14$primary_pathogen_illness_collapsed)
 
 base_ids <- read_rds(here::here(wd, "base_ids.rds"))
 
@@ -560,6 +560,515 @@ run_tv_model_reinfection <- function(primary_one_row_secondary_each_col,
 }
 ```
 
+```{r}
+run_tv_model_first_infection_age_strat <- function(primary_one_row_secondary_each_col,
+                                         outcome_pathogen,
+                                         washout_180,
+                                         age_ref_levels = c("< 5 yr", "5-11 yr", "12-17 yr", "18-49 yr")){
+                                                       #     "12-17 yr", "18-49 yr")) {
+
+  other_pathogens <- all_pathogens[-which(all_pathogens == outcome_pathogen)]
+
+  tv_dat <- make_tv_data(
+    primary_one_row_secondary_each_col = primary_one_row_secondary_each_col,
+    outcome_pathogen   = outcome_pathogen,
+    exposure_pathogens = other_pathogens) |>
+    mutate(across(starts_with("primary_within_"), \(x) replace_na(x, 0)))
+
+  if (washout_180 == F) {
+    tv_dat <- tv_dat |> filter(enrollment == 1)
+  }
+
+  if (washout_180 == T) {
+    tv_dat <- tv_dat |> filter(enrollment_180_days == 1)
+  }
+
+  window_pairs <- list(c(180, 90), c(90, 60), c(60, 30), c(30, 14), c(14, 7))
+  dat_current <- tv_dat
+  pathogens <- other_pathogens
+
+  for (path in pathogens) {
+    path_tag <- tolower(path)
+    for (pair in window_pairs) {
+      col_upper <- paste0("primary_within_", pair[1], "d_", path_tag)
+      col_lower <- paste0("primary_within_", pair[2], "d_", path_tag)
+      dat_current <- dat_current |>
+        mutate(!!col_upper := .data[[col_upper]] - .data[[col_lower]])
+    }
+  }
+
+  dat_current <-
+    dat_current |>
+    mutate(
+      
+      age = age + tstart / 365.25,
+      age_cat = case_when(age < 5   ~ "< 5 yr",
+                               age < 12  ~ "5-11 yr",
+                           age < 18  ~ "12-17 yr",
+                           age >= 18 ~ "18-49 yr"
+                         # age < 14   ~ "5-13",
+                        #  age >= 14  ~ "14-50"
+                        ))
+      # age_cat = case_when(age < 2   ~ "6 mo-1 yr",
+      #                     age < 5   ~ "2-4 yr",
+      #                     age < 12  ~ "5-11 yr",
+      #                     age < 18  ~ "12-17 yr",
+      #                     age >= 18 ~ "18-49 yr"))
+
+
+  tv_vars <- names(dat_current)[startsWith(names(dat_current), "primary_within_")]
+
+  observed_levels <- intersect(age_ref_levels, unique(dat_current$age_cat))
+
+  fit_with_ref <- function(ref_level) {
+
+    dat_ref <- dat_current |>
+      mutate(age_cat = fct_relevel(factor(age_cat, levels = observed_levels), ref_level))
+
+    cox_formula <- reformulate(
+      c(paste0(tv_vars, " * age_cat"),
+        "sex", "hh_children_cat", "hh_members_cat", "attends_dsj", "study_region"),
+      response = quote(Surv(tstart, tstop, status))
+    )
+
+    coxph(cox_formula, data = dat_ref, cluster = household_id)
+  }
+
+  fits <- purrr::map(observed_levels, fit_with_ref)
+  names(fits) <- observed_levels
+
+  fits
+}
+```
+
+```{r}
+tidy_age_specific <- function(fits) {
+  purrr::imap_dfr(fits, \(fit, ref) {
+    broom::tidy(fit, exponentiate = TRUE, conf.int = TRUE) |>
+     # rename(hazard_ratio = estimate) |>
+      filter(startsWith(term, "primary_within_"), !grepl(":", term)) |>
+      mutate(age_cat = ref, .before = 1) 
+  })
+}
+```
+
+
+```{r}
+results_tv_cox_first_infection_age_strat <-
+  all_pathogens |>
+  purrr::set_names() |>
+  purrr::map(
+    \(p) run_tv_model_first_infection_age_strat(
+      primary_one_row_secondary_each_col = porsec_corrected_14,
+      outcome_pathogen = p,
+      washout_180 = FALSE
+    ),
+    .progress = TRUE
+  )
+
+
+coef_age_strat <-
+  results_tv_cox_first_infection_age_strat |>
+  purrr::imap_dfr(\(fits, outcome) {
+    tidy_age_specific(fits) |>
+      mutate(outcome = outcome, .before = 1)
+  })
+```
+
+```{r}
+results_tv_cox_first_infection_age_strat_asyx <-
+  all_pathogens |>
+  purrr::set_names() |>
+  purrr::map(
+    \(p) run_tv_model_first_infection_age_strat(
+      primary_one_row_secondary_each_col = porsec_corrected_asyx_14,
+      outcome_pathogen = p,
+      washout_180 = FALSE
+    ),
+    .progress = TRUE
+  )
+
+
+coef_age_strat_asyx <-
+  results_tv_cox_first_infection_age_strat_asyx |>
+  purrr::imap_dfr(\(fits, outcome) {
+    tidy_age_specific(fits) |>
+      mutate(outcome = outcome, .before = 1)
+  })
+```
+
+
+```{r}
+age_order <- c("< 5 yr", "5-11 yr", "12-17 yr", "18-49 yr")
+pathogen_order <- c("RSV", "SC2", "FLU", "ADV", "EV", "RV", "HCOV", "HMPV", "HPIV")
+hr_colours <- c("#053061", "#2166AC", "#4393C3", "#92C5DE", "#D1E5F0",
+                "#FFFFFF", "#FDDBC7", "#F4A582", "#D6604D", "#B2182B", "#67001F")
+hr_values  <- c(0, 0.25, 0.5, 0.67, 0.83, 1, 1.2, 1.5, 2, 2.75, 4)
+
+hr_pal <- scales::gradient_n_pal(
+  colours = hr_colours,
+  values  = scales::rescale(hr_values, from = c(0, 4))
+)
+
+hr_fn <- function(x) {
+  hr_pal(scales::rescale(scales::squish(x, c(0, 4)), from = c(0, 4)))
+}
+
+is_ne <- function(x) grepl("^0\\.00 \\(0\\.00, 0\\.00\\)$", x)
+
+pathogen_order <- c("RSV", "SC2", "FLU", "ADV", "EV", "RV", "HCOV", "HMPV", "HPIV")
+
+window_labels <- c("7" = "1\u20137", "14" = "8\u201314", "30" = "15\u201330",
+                   "60" = "31\u201360", "90" = "61\u201390", "180" = "91\u2013180")
+
+
+make_hr_table_age <- function(coefs,
+                              age_level,
+                              title = paste0("Age ", age_level),
+                              subtitle = NULL,
+                              alpha = 0.05) {
+
+  dat <-
+    coefs |>
+    filter(age_cat == age_level) |>
+    mutate(
+      days     = as.integer(str_extract(term, "(?<=primary_within_)[0-9]+(?=d_)")),
+      exposure = toupper(str_remove(term, "^primary_within_[0-9]+d_")),
+      non_estimable = estimate < 1e-4 | estimate > 1e4 |
+                      conf.high < 0.01 | conf.low > 1e2,
+      values = if_else(
+        non_estimable,
+        "\u2014",
+        sprintf("%.2f (%.2f, %.2f)", estimate, conf.low, conf.high)
+      ),
+      outcome  = fct_relevel(factor(outcome), pathogen_order),
+      exposure = fct_relevel(factor(exposure), pathogen_order)
+    )
+
+  days_present <- sort(unique(dat$days))
+  est_cols     <- paste0("days_", days_present)
+
+  wide <-
+    dat |>
+    pivot_wider(
+      id_cols     = c(outcome, exposure),
+      names_from  = days,
+      values_from = c(values, estimate, p.value, non_estimable),
+      names_glue  = "{.value}_days_{days}"
+    ) |>
+    rename_with(\(x) sub("^values_", "", x)) |>
+    arrange(outcome, exposure)
+
+  gt_tbl <-
+    wide |>
+    gt(groupname_col = "outcome", rowname_col = "exposure") |>
+    cols_label(.list = setNames(
+      as.list(unname(window_labels[as.character(days_present)])),
+      est_cols
+    )) |>
+    tab_spanner(label = "Exposure window (days)", columns = all_of(est_cols)) |>
+    tab_stubhead(label = "Exposure")
+
+  for (cc in est_cols) {
+    gt_tbl <- gt_tbl |>
+      data_color(
+        columns        = paste0("estimate_", cc),
+        target_columns = all_of(cc),
+        fn             = hr_fn,
+        autocolor_text = TRUE
+      )
+  }
+
+  for (cc in est_cols) {
+    ne <- which(wide[[paste0("non_estimable_", cc)]])
+    if (length(ne)) {
+      gt_tbl <- gt_tbl |>
+        tab_style(
+          style = list(cell_fill(color = "#F2F2F2"),
+                       cell_text(color = "#999999", style = "italic")),
+          locations = cells_body(columns = all_of(cc), rows = ne)
+        )
+    }
+  }
+
+  for (cc in est_cols) {
+    sig <- which(
+      wide[[paste0("p.value_", cc)]] < alpha & !wide[[paste0("non_estimable_", cc)]]
+    )
+    if (length(sig)) {
+      gt_tbl <- gt_tbl |>
+        tab_style(
+          style     = cell_text(weight = "bold"),
+          locations = cells_body(columns = all_of(cc), rows = sig)
+        )
+    }
+  }
+
+  gt_tbl |>
+    cols_hide(columns = starts_with(c("estimate_", "p.value_", "non_estimable_"))) |>
+    cols_align(align = "center", columns = all_of(est_cols)) |>
+    text_transform(
+      locations = cells_row_groups(),
+      fn = \(x) paste0("Outcome: ", x)
+    ) |>
+    tab_header(
+      title    = md(paste0("**", title, "**")),
+      subtitle = if (!is.null(subtitle)) md(subtitle) else NULL
+    ) |>
+    tab_footnote(footnote = paste(
+      "Cell shading reflects the hazard ratio: navy below 1, white at 1, red above 1,",
+      "clamped at 4. Bold indicates p <", alpha,
+      "; em dashes denote cells with no exposed events, where the hazard ratio is not estimable."
+    )) |>
+    tab_options(
+      table.font.size            = px(10),
+      data_row.padding           = px(2),
+      row_group.font.weight      = "bold",
+      row_group.background.color = "#F7F7F7",
+      column_labels.font.weight  = "bold",
+      table.border.top.style     = "hidden"
+    )
+}
+```
+
+```{r}
+tbls_age <-
+  age_order |>
+  purrr::set_names() |>
+  purrr::map(\(a) make_hr_table_age(
+    coef_age_strat,
+    age_level = a,
+    title     = paste0("Age-specific hazard ratios: ", a),
+    subtitle  = "Symptomatic infections only"
+  ))
+
+purrr::iwalk(tbls_age, \(tb, a) {
+  gtsave(tb,
+         here::here(paste0("output/tbl_hr_age_", gsub("[^A-Za-z0-9]+", "_", a), ".png")),
+         expand = 10, vwidth = 1400)
+})
+```
+
+```{r}
+tbls_age_asyx <-
+  age_order |>
+  purrr::set_names() |>
+  purrr::map(\(a) make_hr_table_age(
+    coef_age_strat_asyx,
+    age_level = a,
+    title     = paste0("Age-specific hazard ratios: ", a),
+    subtitle  = "Asymptomatic infections included for SC2, FLU, RSV"
+  ))
+
+purrr::iwalk(tbls_age_asyx, \(tb, a) {
+  gtsave(tb,
+         here::here(paste0("output/tbl_hr_age_asyx_", gsub("[^A-Za-z0-9]+", "_", a), ".png")),
+         expand = 10, vwidth = 1400)
+})
+```
+
+```{r}
+prep_hr_wide <- function(coefs, age_level, prefix) {
+
+  dat <-
+    coefs |>
+    filter(age_cat == age_level) |>
+    mutate(
+      days     = as.integer(str_extract(term, "(?<=primary_within_)[0-9]+(?=d_)")),
+      exposure = toupper(str_remove(term, "^primary_within_[0-9]+d_")),
+      non_estimable = estimate < 1e-4 | estimate > 1e4 |
+                      conf.high < 0.01 | conf.low > 1e2,
+      values = if_else(
+        non_estimable,
+        "\u2014",
+        sprintf("%.2f\n(%.2f, %.2f)", estimate, conf.low, conf.high)
+      ),
+      outcome  = fct_relevel(factor(outcome), pathogen_order),
+      exposure = fct_relevel(factor(exposure), pathogen_order)
+    )
+
+  dat |>
+    pivot_wider(
+      id_cols     = c(outcome, exposure),
+      names_from  = days,
+      values_from = c(values, estimate, p.value, non_estimable),
+      names_glue  = "{.value}_days_{days}"
+    ) |>
+    rename_with(\(x) sub("^values_", "", x)) |>
+    rename_with(\(x) paste0(prefix, "_", x), -c(outcome, exposure))
+}
+
+
+make_hr_table_age_2col <- function(coefs_sx,
+                                   coefs_asx,
+                                   age_level,
+                                   outcomes = pathogen_order,
+                                   title = paste0("Age-specific hazard ratios: ", age_level),
+                                   subtitle = NULL,
+                                   label_sx  = "Symptomatic infections only",
+                                   label_asx = "Asymptomatic infections included (SC2, FLU, RSV)",
+                                   alpha = 0.05) {
+
+  coefs_sx  <- coefs_sx  |> filter(outcome %in% outcomes)
+  coefs_asx <- coefs_asx |> filter(outcome %in% outcomes)
+
+  w_sx  <- prep_hr_wide(coefs_sx,  age_level, "sx")
+  w_asx <- prep_hr_wide(coefs_asx, age_level, "asx")
+
+  wide <-
+    full_join(w_sx, w_asx, by = c("outcome", "exposure")) |>
+    arrange(outcome, exposure)
+
+  days_sx  <- as.integer(str_extract(names(w_sx),  "(?<=^sx_days_)[0-9]+$"))
+  days_asx <- as.integer(str_extract(names(w_asx), "(?<=^asx_days_)[0-9]+$"))
+  days_present <- sort(intersect(na.omit(days_sx), na.omit(days_asx)))
+
+  est_sx  <- paste0("sx_days_",  days_present)
+  est_asx <- paste0("asx_days_", days_present)
+  win_lab <- unname(window_labels[as.character(days_present)])
+
+  gt_tbl <-
+    wide |>
+    gt(groupname_col = "outcome", rowname_col = "exposure") |>
+    cols_label(.list = c(
+      setNames(as.list(win_lab), est_sx),
+      setNames(as.list(win_lab), est_asx)
+    )) |>
+    tab_spanner(label = label_sx,  columns = all_of(est_sx),  id = "sp_sx") |>
+    tab_spanner(label = label_asx, columns = all_of(est_asx), id = "sp_asx") |>
+    tab_stubhead(label = "Exposure")
+
+  for (cc in c(est_sx, est_asx)) {
+    gt_tbl <- gt_tbl |>
+      data_color(
+        columns        = sub("_days_", "_estimate_days_", cc),
+        target_columns = all_of(cc),
+        fn             = hr_fn,
+        autocolor_text = TRUE
+      )
+  }
+
+  for (cc in c(est_sx, est_asx)) {
+    ne <- which(wide[[sub("_days_", "_non_estimable_days_", cc)]])
+    if (length(ne)) {
+      gt_tbl <- gt_tbl |>
+        tab_style(
+          style = list(cell_fill(color = "#F2F2F2"),
+                       cell_text(color = "#999999", style = "italic")),
+          locations = cells_body(columns = all_of(cc), rows = ne)
+        )
+    }
+  }
+
+  for (cc in c(est_sx, est_asx)) {
+    p_col  <- sub("_days_", "_p.value_days_", cc)
+    ne_col <- sub("_days_", "_non_estimable_days_", cc)
+    sig <- which(wide[[p_col]] < alpha & !wide[[ne_col]])
+    if (length(sig)) {
+      gt_tbl <- gt_tbl |>
+        tab_style(
+          style     = cell_text(weight = "bold"),
+          locations = cells_body(columns = all_of(cc), rows = sig)
+        )
+    }
+  }
+
+  gt_tbl |>
+    cols_hide(columns = matches("_(estimate|p\\.value|non_estimable)_days_")) |>
+    cols_align(align = "center", columns = all_of(c(est_sx, est_asx))) |>
+    sub_missing(columns = all_of(c(est_sx, est_asx)), missing_text = "") |>
+    tab_style(
+      style = cell_borders(sides = "left", color = "#555555", weight = px(2)),
+      locations = list(
+        cells_body(columns = all_of(est_asx[1])),
+        cells_column_labels(columns = all_of(est_asx[1]))
+      )
+    ) |>
+    text_transform(
+      locations = cells_row_groups(),
+      fn = \(x) paste0("Outcome: ", x)
+    ) |>
+    tab_header(
+      title    = md(paste0("**", title, "**")),
+      subtitle = if (!is.null(subtitle)) md(subtitle) else NULL
+    ) |>
+    tab_footnote(footnote = paste(
+      "Columns within each block give exposure windows in days.",
+      "Cell shading reflects the hazard ratio: navy below 1, white at 1, red above 1,",
+      "clamped at 4. Bold indicates p <", alpha,
+      "; em dashes denote cells where the hazard ratio was not estimable.",
+      "Blank cells were not fitted in that model."
+    )) |>
+    tab_options(
+      table.font.size            = px(11),
+      data_row.padding           = px(2),
+      row_group.font.weight      = "bold",
+      row_group.background.color = "#F7F7F7",
+      column_labels.font.weight  = "bold",
+      table.border.top.style     = "hidden"
+    )
+}
+```
+
+```{r}
+tbls_age_both <-
+  age_order |>
+  purrr::set_names() |>
+  purrr::map(\(a) make_hr_table_age_2col(
+    coefs_sx  = coef_age_strat,
+    coefs_asx = coef_age_strat_asyx,
+    age_level = a,
+    subtitle  = "Hazard of symptomatic infection with a second pathogen"
+  ))
+
+tbls_age_both[["< 5 yr"]]
+
+purrr::iwalk(tbls_age_both, \(tb, a) {
+  gtsave(tb,
+         here::here(paste0("output/tbl_hr_age_both_", gsub("[^A-Za-z0-9]+", "_", a), ".png")),
+         expand = 10, vwidth = 2400)
+})
+```
+
+```{r}
+outcome_pages <- list(
+  page1 = pathogen_order[1:4],
+  page2 = pathogen_order[5:9]#,
+ # page3 = pathogen_order[7:9]
+)
+
+tbls_age_paged <-
+  tidyr::expand_grid(
+    age   = age_order,
+    page  = names(outcome_pages)
+  ) |>
+  purrr::pmap(\(age, page) {
+    make_hr_table_age_2col(
+      coefs_sx  = coef_age_strat,
+      coefs_asx = coef_age_strat_asyx,
+      age_level = age,
+      outcomes  = outcome_pages[[page]],
+      title     = paste0("Age-specific hazard ratios: ", age,
+                         " (", which(names(outcome_pages) == page), " of ",
+                         length(outcome_pages), ")"),
+      subtitle  = "Hazard of symptomatic infection with a second pathogen"
+    )
+  }) |>
+  purrr::set_names(
+    tidyr::expand_grid(age = age_order, page = names(outcome_pages)) |>
+      purrr::pmap_chr(\(age, page) paste0(gsub("[^A-Za-z0-9]+", "_", age), "_", page))
+  )
+
+purrr::iwalk(tbls_age_paged, \(tb, nm) {
+  gtsave(tb,
+         here::here(paste0("output/tbl_hr_age_both_", nm, ".png")),
+         expand = 10, vwidth = 2400)
+})
+```
+
+
+
+
 ## function to Run TV cox models for first and re-infection
 
 ```{r}
@@ -589,34 +1098,34 @@ run_all_tv_models <- function(primary_one_row_secondary_each_col) {
     ) |>
     set_names(all_pathogens)
   
-  results_tv_cox_reinfection_washout_180 <-
-    map(
-      all_pathogens_list,
-      ~ run_tv_model_reinfection(
-        primary_one_row_secondary_each_col,
-        .x,
-        washout_180 = TRUE
-      )
-    ) |>
-    set_names(all_pathogens)
-  
-  results_tv_cox_reinfection <-
-    map(
-      all_pathogens_list,
-      ~ run_tv_model_reinfection(
-        primary_one_row_secondary_each_col,
-        .x,
-        washout_180 = FALSE
-      )
-    ) |>
-    set_names(all_pathogens)
+  # results_tv_cox_reinfection_washout_180 <-
+  #   map(
+  #     all_pathogens_list,
+  #     ~ run_tv_model_reinfection(
+  #       primary_one_row_secondary_each_col,
+  #       .x,
+  #       washout_180 = TRUE
+  #     )
+  #   ) |>
+  #   set_names(all_pathogens)
+  # 
+  # results_tv_cox_reinfection <-
+  #   map(
+  #     all_pathogens_list,
+  #     ~ run_tv_model_reinfection(
+  #       primary_one_row_secondary_each_col,
+  #       .x,
+  #       washout_180 = FALSE
+  #     )
+  #   ) |>
+  #   set_names(all_pathogens)
   
   # Return all results as a named list
   list(
     first_infection_washout_180 = results_tv_cox_first_infection_washout_180,
-    first_infection = results_tv_cox_first_infection,
-    reinfection_washout_180 = results_tv_cox_reinfection_washout_180,
-    reinfection = results_tv_cox_reinfection
+    first_infection = results_tv_cox_first_infection #,
+  #  reinfection_washout_180 = results_tv_cox_reinfection_washout_180,
+  #  reinfection = results_tv_cox_reinfection
   )
 }
 
@@ -631,8 +1140,8 @@ out_dir <- "output"
 
 
 ```{r}
-results_14 <- run_all_tv_models(porsec_14)
-saveRDS(results_14, here::here(out_dir, "results_14.rds"))
+results_before_correction_14 <- run_all_tv_models(porsec_before_correction_14)
+saveRDS(results_before_correction_14, here::here(out_dir, "results_before_correction_14.rds"))
 ```
 
 
@@ -648,19 +1157,19 @@ saveRDS(results_28, here::here(out_dir, "results_28.rds"))
 ```
 
 
-```{r}
+```{r eval=F}
 results_collapsed_14 <- run_all_tv_models(porsec_collapsed_14)
 saveRDS(results_collapsed_14, here::here(out_dir, "results_collapsed_14.rds"))
 ```
 
 
-```{r}
+```{r eval=F}
 results_collapsed_28 <- run_all_tv_models(porsec_collapsed_28)
 saveRDS(results_collapsed_28, here::here(out_dir, "results_collapsed_28.rds"))
 ```
 
 
-```{r}
+```{r eval=F}
 results_asyx_14 <- run_all_tv_models(porsec_asyx_14)
 saveRDS(results_asyx_14, here::here(out_dir, "results_asyx_14.rds"))
 ```

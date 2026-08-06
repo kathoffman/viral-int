@@ -264,8 +264,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#implement-the-standard-illness-episode-function-for-all-patients-and-illness-types" id="toc-implement-the-standard-illness-episode-function-for-all-patients-and-illness-types" class="nav-link" data-scroll-target="#implement-the-standard-illness-episode-function-for-all-patients-and-illness-types"><span class="header-section-number">4.2</span> Implement the standard illness episode function for all patients and illness types</a>
   <ul class="collapse">
   <li><a href="#using-only-oa-sx-results-14-day-washout-interval" id="toc-using-only-oa-sx-results-14-day-washout-interval" class="nav-link" data-scroll-target="#using-only-oa-sx-results-14-day-washout-interval"><span class="header-section-number">4.2.1</span> Using only OA SX results, 14 day washout interval</a></li>
-  <li><a href="#using-only-oa-sx-results-21-day-case-free-episode-definition" id="toc-using-only-oa-sx-results-21-day-case-free-episode-definition" class="nav-link" data-scroll-target="#using-only-oa-sx-results-21-day-case-free-episode-definition"><span class="header-section-number">4.2.2</span> Using only OA SX results, 21 day case-free episode definition</a></li>
-  <li><a href="#using-only-oa-sx-results-28-day-case-free-episode-definition" id="toc-using-only-oa-sx-results-28-day-case-free-episode-definition" class="nav-link" data-scroll-target="#using-only-oa-sx-results-28-day-case-free-episode-definition"><span class="header-section-number">4.2.3</span> Using only OA SX results, 28 day case-free episode definition</a></li>
+  <li><a href="#using-only-oa-sx-corrected-results-21-day-case-free-episode-definition" id="toc-using-only-oa-sx-corrected-results-21-day-case-free-episode-definition" class="nav-link" data-scroll-target="#using-only-oa-sx-corrected-results-21-day-case-free-episode-definition"><span class="header-section-number">4.2.2</span> Using only OA SX CORRECTED results, 21 day case-free episode definition</a></li>
+  <li><a href="#using-only-oa-sx-corrected-results-28-day-case-free-episode-definition" id="toc-using-only-oa-sx-corrected-results-28-day-case-free-episode-definition" class="nav-link" data-scroll-target="#using-only-oa-sx-corrected-results-28-day-case-free-episode-definition"><span class="header-section-number">4.2.3</span> Using only OA SX CORRECTED results, 28 day case-free episode definition</a></li>
   <li><a href="#using-all-swab-results-including-asymptomatic-results-14-day-case-free-episode-definition" id="toc-using-all-swab-results-including-asymptomatic-results-14-day-case-free-episode-definition" class="nav-link" data-scroll-target="#using-all-swab-results-including-asymptomatic-results-14-day-case-free-episode-definition"><span class="header-section-number">4.2.4</span> Using all swab results including asymptomatic results, 14 day case free episode definition</a></li>
   <li><a href="#using-only-oa-sx-results-and-corrected-dataset-for-sars-cov-2-oversampling-14-day-washout-interval" id="toc-using-only-oa-sx-results-and-corrected-dataset-for-sars-cov-2-oversampling-14-day-washout-interval" class="nav-link" data-scroll-target="#using-only-oa-sx-results-and-corrected-dataset-for-sars-cov-2-oversampling-14-day-washout-interval"><span class="header-section-number">4.2.5</span> Using only OA SX results <em>and corrected dataset for SARS-CoV-2 oversampling</em>, 14 day washout interval</a></li>
   <li><a href="#using-corrected-dataset-for-sars-cov-2-oversampling-14-day-washout-interval" id="toc-using-corrected-dataset-for-sars-cov-2-oversampling-14-day-washout-interval" class="nav-link" data-scroll-target="#using-corrected-dataset-for-sars-cov-2-oversampling-14-day-washout-interval"><span class="header-section-number">4.2.6</span> Using corrected dataset for SARS-CoV-2 oversampling, 14 day washout interval</a></li>
@@ -338,6 +338,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>study_end <span class="ot">&lt;-</span> <span class="fu">as.Date</span>(<span class="st">"2024-03-31"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
+<p>NOTE THAT I CHANGED THE 21 AND 28 DAY SENSITIVITY ANALYESES TO USE THE CORRECTED DATASET. DID NOT YET CHANGE THE COLLAPSED SENSITIVITY ANALYSIS.</p>
 <div class="cell">
 <details class="code-fold">
 <summary>Show the code</summary>
@@ -499,31 +500,31 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">illness_j =</span> <span class="fu">as.character</span>(illness_j))</span>
 <span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="co"># map across all the patients and individual illnesses to get one all the individual illness episodes</span></span>
-<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_14 <span class="ot">&lt;-</span> <span class="fu">future_map2_dfr</span>(ptid_illness_grid<span class="sc">$</span>ptid_i, </span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_before_correction_14 <span class="ot">&lt;-</span> <span class="fu">future_map2_dfr</span>(ptid_illness_grid<span class="sc">$</span>ptid_i, </span>
 <span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a>                                                  ptid_illness_grid<span class="sc">$</span>illness_j,</span>
 <span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a>         <span class="sc">~</span><span class="fu">get_illness_episode</span>(.x, .y, dat_swab_minimum_oa_sx, <span class="at">case_free_days =</span> <span class="dv">14</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
 </section>
-<section id="using-only-oa-sx-results-21-day-case-free-episode-definition" class="level3" data-number="4.2.2">
-<h3 data-number="4.2.2" class="anchored" data-anchor-id="using-only-oa-sx-results-21-day-case-free-episode-definition"><span class="header-section-number">4.2.2</span> Using only OA SX results, 21 day case-free episode definition</h3>
+<section id="using-only-oa-sx-corrected-results-21-day-case-free-episode-definition" class="level3" data-number="4.2.2">
+<h3 data-number="4.2.2" class="anchored" data-anchor-id="using-only-oa-sx-corrected-results-21-day-case-free-episode-definition"><span class="header-section-number">4.2.2</span> Using only OA SX CORRECTED results, 21 day case-free episode definition</h3>
 <div class="cell">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="co"># map across all the patients and individual illnesses to get one all the individual illness episodes</span></span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_21 <span class="ot">&lt;-</span> <span class="fu">future_map2_dfr</span>(ptid_illness_grid<span class="sc">$</span>ptid_i, ptid_illness_grid<span class="sc">$</span>illness_j,</span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>         <span class="sc">~</span><span class="fu">get_illness_episode</span>(.x, .y, dat_swab_minimum_oa_sx, <span class="at">case_free_days =</span> <span class="dv">21</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>         <span class="sc">~</span><span class="fu">get_illness_episode</span>(.x, .y, dat_swab_minimum_oa_sx_corrected, <span class="at">case_free_days =</span> <span class="dv">21</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
 </section>
-<section id="using-only-oa-sx-results-28-day-case-free-episode-definition" class="level3" data-number="4.2.3">
-<h3 data-number="4.2.3" class="anchored" data-anchor-id="using-only-oa-sx-results-28-day-case-free-episode-definition"><span class="header-section-number">4.2.3</span> Using only OA SX results, 28 day case-free episode definition</h3>
+<section id="using-only-oa-sx-corrected-results-28-day-case-free-episode-definition" class="level3" data-number="4.2.3">
+<h3 data-number="4.2.3" class="anchored" data-anchor-id="using-only-oa-sx-corrected-results-28-day-case-free-episode-definition"><span class="header-section-number">4.2.3</span> Using only OA SX CORRECTED results, 28 day case-free episode definition</h3>
 <div class="cell">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co"># map across all the patients and individual illnesses to get one all the individual illness episodes</span></span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_28 <span class="ot">&lt;-</span> <span class="fu">future_map2_dfr</span>(ptid_illness_grid<span class="sc">$</span>ptid_i, ptid_illness_grid<span class="sc">$</span>illness_j,</span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>         <span class="sc">~</span><span class="fu">get_illness_episode</span>(.x, .y, dat_swab_minimum_oa_sx, <span class="at">case_free_days =</span> <span class="dv">28</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>         <span class="sc">~</span><span class="fu">get_illness_episode</span>(.x, .y, dat_swab_minimum_oa_sx_corrected, <span class="at">case_free_days =</span> <span class="dv">28</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
 </section>
@@ -534,16 +535,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>illness_cols_asyx <span class="ot">&lt;-</span> dat_swab_minimum <span class="sc">|&gt;</span> <span class="fu">select</span>(<span class="fu">ends_with</span>(<span class="st">"_pos"</span>)) <span class="sc">|&gt;</span> <span class="fu">select</span>(<span class="fu">contains</span>(<span class="st">"flu"</span>), <span class="fu">contains</span>(<span class="st">"rsv"</span>), <span class="fu">contains</span>(<span class="st">"sars"</span>)) <span class="sc">|&gt;</span> <span class="fu">names</span>()</span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>ptid_illness_asyx_grid <span class="ot">&lt;-</span>  <span class="fu">expand.grid</span>(<span class="at">ptid_i =</span> ptids, <span class="at">illness_j =</span> illness_cols_asyx) <span class="sc">|&gt;</span></span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">illness_j =</span> <span class="fu">as.character</span>(illness_j))</span>
-<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a><span class="co"># map across all the patients and individual illnesses to get one all the individual illness episodes</span></span>
-<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_asyx_14_tmp <span class="ot">&lt;-</span> <span class="fu">future_map2_dfr</span>(ptid_illness_asyx_grid<span class="sc">$</span>ptid_i, ptid_illness_asyx_grid<span class="sc">$</span>illness_j,</span>
-<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a>         <span class="sc">~</span><span class="fu">get_illness_episode</span>(.x, .y, dat_swab_minimum, <span class="at">case_free_days =</span> <span class="dv">14</span>))</span>
-<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_asyx_14 <span class="ot">&lt;-</span></span>
-<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a>  all_illness_episodes_mapped_14 <span class="sc">|&gt;</span></span>
-<span id="cb10-11"><a href="#cb10-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">str_detect</span>(illness, <span class="st">"sars|flu|rsv"</span>)) <span class="sc">|&gt;</span></span>
-<span id="cb10-12"><a href="#cb10-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">full_join</span>(all_illness_episodes_mapped_asyx_14_tmp)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">illness_j =</span> <span class="fu">as.character</span>(illness_j))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<div class="cell">
+<details class="code-fold">
+<summary>Show the code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="co"># map across all the patients and individual illnesses to get one all the individual illness episodes</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_asyx_14_tmp <span class="ot">&lt;-</span> <span class="fu">future_map2_dfr</span>(ptid_illness_asyx_grid<span class="sc">$</span>ptid_i, ptid_illness_asyx_grid<span class="sc">$</span>illness_j,</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>         <span class="sc">~</span><span class="fu">get_illness_episode</span>(.x, .y, dat_swab_minimum, <span class="at">case_free_days =</span> <span class="dv">14</span>))</span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_asyx_14 <span class="ot">&lt;-</span></span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a>  all_illness_episodes_mapped_before_correction_14 <span class="sc">|&gt;</span></span>
+<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">str_detect</span>(illness, <span class="st">"sars|flu|rsv"</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">full_join</span>(all_illness_episodes_mapped_asyx_14_tmp)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
 </section>
@@ -552,10 +557,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="cell">
 <details class="code-fold">
 <summary>Show the code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="co"># map across all the patients and individual illnesses to get one all the individual illness episodes</span></span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_corrected_14 <span class="ot">&lt;-</span> <span class="fu">future_map2_dfr</span>(ptid_illness_grid<span class="sc">$</span>ptid_i, </span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>                                                  ptid_illness_grid<span class="sc">$</span>illness_j,</span>
-<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>         <span class="sc">~</span><span class="fu">get_illness_episode</span>(.x, .y, dat_swab_minimum_oa_sx_corrected, <span class="at">case_free_days =</span> <span class="dv">14</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="co"># map across all the patients and individual illnesses to get one all the individual illness episodes</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_corrected_14 <span class="ot">&lt;-</span> <span class="fu">future_map2_dfr</span>(ptid_illness_grid<span class="sc">$</span>ptid_i, </span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>                                                  ptid_illness_grid<span class="sc">$</span>illness_j,</span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>         <span class="sc">~</span><span class="fu">get_illness_episode</span>(.x, .y, dat_swab_minimum_oa_sx_corrected, <span class="at">case_free_days =</span> <span class="dv">14</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
 </section>
@@ -564,15 +569,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="cell">
 <details class="code-fold">
 <summary>Show the code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="co"># map across all the patients and individual illnesses to get one all the individual illness episodes</span></span>
-<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_corrected_asyx_14_tmp <span class="ot">&lt;-</span> <span class="fu">future_map2_dfr</span>(ptid_illness_asyx_grid<span class="sc">$</span>ptid_i, </span>
-<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>                                                  ptid_illness_asyx_grid<span class="sc">$</span>illness_j,</span>
-<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>         <span class="sc">~</span><span class="fu">get_illness_episode</span>(.x, .y, dat_swab_minimum_corrected, <span class="at">case_free_days =</span> <span class="dv">14</span>))</span>
-<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_corrected_asyx_14 <span class="ot">&lt;-</span></span>
-<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a>  all_illness_episodes_mapped_corrected_14 <span class="sc">|&gt;</span></span>
-<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">str_detect</span>(illness, <span class="st">"sars|flu|rsv"</span>)) <span class="sc">|&gt;</span></span>
-<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">full_join</span>(all_illness_episodes_mapped_corrected_asyx_14_tmp)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="co"># map across all the patients and individual illnesses to get one all the individual illness episodes</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_corrected_asyx_14_tmp <span class="ot">&lt;-</span> <span class="fu">future_map2_dfr</span>(ptid_illness_asyx_grid<span class="sc">$</span>ptid_i, </span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>                                                  ptid_illness_asyx_grid<span class="sc">$</span>illness_j,</span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>         <span class="sc">~</span><span class="fu">get_illness_episode</span>(.x, .y, dat_swab_minimum_corrected, <span class="at">case_free_days =</span> <span class="dv">14</span>))</span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_corrected_asyx_14 <span class="ot">&lt;-</span></span>
+<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a>  all_illness_episodes_mapped_corrected_14 <span class="sc">|&gt;</span></span>
+<span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">str_detect</span>(illness, <span class="st">"sars|flu|rsv"</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb13-9"><a href="#cb13-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">full_join</span>(all_illness_episodes_mapped_corrected_asyx_14_tmp)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
 </section>
@@ -581,13 +586,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="cell">
 <details class="code-fold">
 <summary>Show the code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>illness_cols_collapsed <span class="ot">&lt;-</span> dat_swab_minimum_collapsed  <span class="sc">|&gt;</span> <span class="fu">select</span>(<span class="fu">ends_with</span>(<span class="st">"pos"</span>)) <span class="sc">|&gt;</span> <span class="fu">names</span>()</span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>ptid_illness_collapsed_grid <span class="ot">&lt;-</span>  <span class="fu">expand.grid</span>(<span class="at">ptid_i =</span> ptids, <span class="at">illness_j =</span> illness_cols_collapsed) <span class="sc">|&gt;</span></span>
-<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">illness_j =</span> <span class="fu">as.character</span>(illness_j))</span>
-<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a><span class="co"># map across all the patients and individual illnesses to get one all the individual illness episodes</span></span>
-<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_collapsed_14 <span class="ot">&lt;-</span>  <span class="fu">future_map2_dfr</span>(ptid_illness_collapsed_grid<span class="sc">$</span>ptid_i, ptid_illness_collapsed_grid<span class="sc">$</span>illness_j,</span>
-<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a>         <span class="sc">~</span><span class="fu">get_illness_episode</span>(.x, .y, dat_swab_minimum_collapsed_oa_sx, <span class="at">case_free_days =</span> <span class="dv">14</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>illness_cols_collapsed <span class="ot">&lt;-</span> dat_swab_minimum_collapsed  <span class="sc">|&gt;</span> <span class="fu">select</span>(<span class="fu">ends_with</span>(<span class="st">"pos"</span>)) <span class="sc">|&gt;</span> <span class="fu">names</span>()</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>ptid_illness_collapsed_grid <span class="ot">&lt;-</span>  <span class="fu">expand.grid</span>(<span class="at">ptid_i =</span> ptids, <span class="at">illness_j =</span> illness_cols_collapsed) <span class="sc">|&gt;</span></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">illness_j =</span> <span class="fu">as.character</span>(illness_j))</span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a><span class="co"># map across all the patients and individual illnesses to get one all the individual illness episodes</span></span>
+<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_collapsed_14 <span class="ot">&lt;-</span>  <span class="fu">future_map2_dfr</span>(ptid_illness_collapsed_grid<span class="sc">$</span>ptid_i, ptid_illness_collapsed_grid<span class="sc">$</span>illness_j,</span>
+<span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a>         <span class="sc">~</span><span class="fu">get_illness_episode</span>(.x, .y, dat_swab_minimum_collapsed_oa_sx, <span class="at">case_free_days =</span> <span class="dv">14</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
 </section>
@@ -596,9 +601,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="cell">
 <details class="code-fold">
 <summary>Show the code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="co"># map across all the patients and individual illnesses to get one all the individual illness episodes</span></span>
-<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_collapsed_28 <span class="ot">&lt;-</span>  <span class="fu">future_map2_dfr</span>(ptid_illness_collapsed_grid<span class="sc">$</span>ptid_i, ptid_illness_collapsed_grid<span class="sc">$</span>illness_j,</span>
-<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>         <span class="sc">~</span><span class="fu">get_illness_episode</span>(.x, .y, dat_swab_minimum_collapsed_oa_sx, <span class="at">case_free_days =</span> <span class="dv">28</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="co"># map across all the patients and individual illnesses to get one all the individual illness episodes</span></span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_collapsed_28 <span class="ot">&lt;-</span>  <span class="fu">future_map2_dfr</span>(ptid_illness_collapsed_grid<span class="sc">$</span>ptid_i, ptid_illness_collapsed_grid<span class="sc">$</span>illness_j,</span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>         <span class="sc">~</span><span class="fu">get_illness_episode</span>(.x, .y, dat_swab_minimum_collapsed_oa_sx, <span class="at">case_free_days =</span> <span class="dv">28</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
 </section>
@@ -612,31 +617,41 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="cell">
 <details class="code-fold">
 <summary>Show the code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a>wd <span class="ot">&lt;-</span> <span class="st">"data/derived"</span></span>
-<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(all_illness_episodes_mapped_14,</span>
-<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a>          here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_14.rds"</span>))</span>
-<span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb15-6"><a href="#cb15-6" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(all_illness_episodes_mapped_21,</span>
-<span id="cb15-7"><a href="#cb15-7" aria-hidden="true" tabindex="-1"></a>          here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_21.rds"</span>))</span>
-<span id="cb15-8"><a href="#cb15-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb15-9"><a href="#cb15-9" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(all_illness_episodes_mapped_28,</span>
-<span id="cb15-10"><a href="#cb15-10" aria-hidden="true" tabindex="-1"></a>          here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_28.rds"</span>))</span>
-<span id="cb15-11"><a href="#cb15-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb15-12"><a href="#cb15-12" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(all_illness_episodes_mapped_collapsed_14, </span>
-<span id="cb15-13"><a href="#cb15-13" aria-hidden="true" tabindex="-1"></a>          here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_collapsed_14.rds"</span>))</span>
-<span id="cb15-14"><a href="#cb15-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb15-15"><a href="#cb15-15" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(all_illness_episodes_mapped_collapsed_28, </span>
-<span id="cb15-16"><a href="#cb15-16" aria-hidden="true" tabindex="-1"></a>          here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_collapsed_28.rds"</span>))</span>
-<span id="cb15-17"><a href="#cb15-17" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb15-18"><a href="#cb15-18" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(all_illness_episodes_mapped_asyx_14, </span>
-<span id="cb15-19"><a href="#cb15-19" aria-hidden="true" tabindex="-1"></a>          here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_asyx_14.rds"</span>))</span>
-<span id="cb15-20"><a href="#cb15-20" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb15-21"><a href="#cb15-21" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(all_illness_episodes_mapped_corrected_14,</span>
-<span id="cb15-22"><a href="#cb15-22" aria-hidden="true" tabindex="-1"></a>          here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_corrected_14.rds"</span>))</span>
-<span id="cb15-23"><a href="#cb15-23" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb15-24"><a href="#cb15-24" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(all_illness_episodes_mapped_corrected_asyx_14,</span>
-<span id="cb15-25"><a href="#cb15-25" aria-hidden="true" tabindex="-1"></a>          here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_corrected_asyx_14.rds"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>wd <span class="ot">&lt;-</span> <span class="st">"data/derived"</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(all_illness_episodes_mapped_before_correction_14,</span>
+<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a>          here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_before_correction_14.rds"</span>))</span>
+<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-6"><a href="#cb16-6" aria-hidden="true" tabindex="-1"></a><span class="co"># THESE USE CORRECTED DATASET</span></span>
+<span id="cb16-7"><a href="#cb16-7" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(all_illness_episodes_mapped_21,</span>
+<span id="cb16-8"><a href="#cb16-8" aria-hidden="true" tabindex="-1"></a>          here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_21.rds"</span>))</span>
+<span id="cb16-9"><a href="#cb16-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-10"><a href="#cb16-10" aria-hidden="true" tabindex="-1"></a><span class="co"># THESE USE CORRECTED DATASET</span></span>
+<span id="cb16-11"><a href="#cb16-11" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(all_illness_episodes_mapped_28,</span>
+<span id="cb16-12"><a href="#cb16-12" aria-hidden="true" tabindex="-1"></a>          here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_28.rds"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<div class="cell">
+<details class="code-fold">
+<summary>Show the code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(all_illness_episodes_mapped_collapsed_14, </span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a>          here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_collapsed_14.rds"</span>))</span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(all_illness_episodes_mapped_collapsed_28, </span>
+<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a>          here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_collapsed_28.rds"</span>))</span>
+<span id="cb17-6"><a href="#cb17-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb17-7"><a href="#cb17-7" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(all_illness_episodes_mapped_asyx_14, </span>
+<span id="cb17-8"><a href="#cb17-8" aria-hidden="true" tabindex="-1"></a>          here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_asyx_14.rds"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<div class="cell">
+<details class="code-fold">
+<summary>Show the code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(all_illness_episodes_mapped_corrected_14,</span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>          here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_corrected_14.rds"</span>))</span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(all_illness_episodes_mapped_corrected_asyx_14,</span>
+<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a>          here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_corrected_asyx_14.rds"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
 

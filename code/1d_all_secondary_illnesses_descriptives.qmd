@@ -62,7 +62,7 @@ study_end <- as.Date("2024-03-31")
 These were created in `1c_make_all_secondary-illness.rmd`.
 
 ```{r}
-porsec_14 <- read_rds(here::here(wd, "porsec_14.rds"))
+porsec_before_correction_14 <- read_rds(here::here(wd, "porsec_before_correction_14.rds"))
 porsec_21  <- read_rds(here::here(wd, "porsec_21.rds"))
 porsec_28  <- read_rds(here::here(wd, "porsec_28.rds"))
 porsec_collapsed_14 <- read_rds(here::here(wd, "porsec_collapsed_14.rds"))
@@ -120,7 +120,7 @@ episode_numbers <- function(primary_one_row_secondary_each_col){
 ### Original (14 days)
 
 ```{r}
-porsec_14 |> episode_numbers()
+porsec_before_correction_14 |> episode_numbers()
 ```
 
 ### 21 days
@@ -195,7 +195,7 @@ sec_episode_numbers <- function(primary_one_row_secondary_each_col){
 ### Original (14 days)
 
 ```{r}
-porsec_14 |> sec_episode_numbers()
+porsec_before_correction_14 |> sec_episode_numbers()
 
 ```
 
@@ -834,7 +834,7 @@ types_of_pathogens <- function(primary_one_row_secondary_each_col,
 ### Original (14 days)
 
 ```{r}
-porsec_14 |> types_of_pathogens(7)
+porsec_before_correction_14 |> types_of_pathogens(7)
 ```
 
 ### 21 days
@@ -892,7 +892,7 @@ porsec_corrected_asyx_14 |> types_of_pathogens(7)
 ### Original (14 days)
 
 ```{r}
-porsec_14 |> types_of_pathogens(14)
+porsec_before_correction_14 |> types_of_pathogens(14)
 
 ```
 
@@ -950,7 +950,7 @@ porsec_corrected_asyx_14 |> types_of_pathogens(14)
 ### Original (14 days)
 
 ```{r}
-porsec_14 |> types_of_pathogens(30)
+porsec_before_correction_14 |> types_of_pathogens(30)
 
 ```
 
@@ -1009,7 +1009,7 @@ porsec_corrected_asyx_14 |> types_of_pathogens(30)
 ### Original (14 days)
 
 ```{r}
-porsec_14 |> types_of_pathogens(60)
+porsec_before_correction_14 |> types_of_pathogens(60)
 
 ```
 
@@ -1068,7 +1068,7 @@ porsec_corrected_asyx_14 |> types_of_pathogens(60)
 ### Original (14 days)
 
 ```{r}
-porsec_14 |> types_of_pathogens(90)
+porsec_before_correction_14 |> types_of_pathogens(90)
 
 ```
 
@@ -1127,7 +1127,7 @@ porsec_corrected_asyx_14 |> types_of_pathogens(90)
 ### Original (14 days)
 
 ```{r}
-porsec_14 |> types_of_pathogens(180)
+porsec_before_correction_14 |> types_of_pathogens(180)
 
 ```
 
@@ -1176,7 +1176,7 @@ porsec_corrected_14 |> types_of_pathogens(180)
 porsec_corrected_asyx_14 |> types_of_pathogens(180)
 ```
 
-### A single table for the corrected data!! 'Figure' 3
+### A single table for the corrected data!! 
 
 ```{r}
 # Long-form cell summary for one input frame ----------------------------------
@@ -1411,7 +1411,7 @@ types_of_pathogens_stacked <- function(dat_all,
 
     gt::tab_options(
       table.font.names             = c("Helvetica Neue", "Helvetica", "Arial", "sans-serif"),
-      table.font.size              = gt::px(11),
+      table.font.size              = gt::px(12),
       table.border.top.style       = "solid",
       table.border.top.width       = gt::px(1),
       table.border.top.color       = "black",
@@ -1439,116 +1439,16 @@ types_of_pathogens_stacked <- function(dat_all,
 }
 ```
 
+:::
+
 ```{r}
 types_of_pathogens_stacked(porsec_corrected_14, porsec_corrected_asyx_14, 180, palette = "purplenavy")
 ```
 
-:::
 
+# A single table for the UNcorrected data!!  FIGURE 3
 
-<!-- ##### 30 days -->
+```{r fig.height=10, fig.width=7}
+types_of_pathogens_stacked(porsec_before_correction_14, porsec_asyx_14, 180, palette = "purplenavy")
+```
 
-<!-- ```{r} -->
-<!-- days <- 30 -->
-<!-- prefix <- paste0("secondary_pathogen_illness_days_", days, "_") -->
-
-<!-- primary_one_row_secondary_each_col |> -->
-<!--   select(-ptid, -ends_with("dt"), -ends_with("_N")) |> -->
-<!--   mutate(primary_pathogen_illness_collapsed = fct_infreq(primary_pathogen_illness_collapsed)) |> -->
-<!--   select(primary_pathogen_illness_collapsed, -->
-<!--         starts_with(paste0("secondary_pathogen_illness_days_", days))) |> -->
-<!--   rename_with(~ str_remove(.x, prefix)) |> -->
-<!--   tbl_summary(by="primary_pathogen_illness_collapsed", -->
-<!--                 type = all_continuous() ~ "categorical" -->
-
-<!--             ) |> -->
-<!--   bold_labels() |> -->
-<!--   add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables) -->
-<!--   bold_p() -->
-<!-- ``` -->
-
-
-<!-- ##### 60 days -->
-
-<!-- ```{r} -->
-<!-- days <- 60 -->
-<!-- prefix <- paste0("secondary_pathogen_illness_days_", days, "_") -->
-
-<!-- primary_one_row_secondary_each_col |> -->
-<!--   select(-ptid, -ends_with("dt"), -ends_with("_N")) |> -->
-<!--   mutate(primary_pathogen_illness_collapsed = fct_infreq(primary_pathogen_illness_collapsed)) |> -->
-<!--   select(primary_pathogen_illness_collapsed, -->
-<!--         starts_with(paste0("secondary_pathogen_illness_days_", days))) |> -->
-<!--   rename_with(~ str_remove(.x, prefix)) |> -->
-<!--   tbl_summary(by="primary_pathogen_illness_collapsed", -->
-<!--                 type = all_continuous() ~ "categorical" -->
-
-<!--             ) |> -->
-<!--   bold_labels() # |> -->
-<!--   # add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables) -->
-<!--   # bold_p() -->
-<!-- ``` -->
-
-
-<!-- ##### 90 days -->
-
-<!-- ```{r} -->
-<!-- days <- 90 -->
-<!-- prefix <- paste0("secondary_pathogen_illness_days_", days, "_") -->
-
-<!-- primary_one_row_secondary_each_col |> -->
-<!--   select(-ptid, -ends_with("dt"), -ends_with("_N")) |> -->
-<!--   mutate(primary_pathogen_illness_collapsed = fct_infreq(primary_pathogen_illness_collapsed)) |> -->
-<!--   select(primary_pathogen_illness_collapsed, -->
-<!--         starts_with(paste0("secondary_pathogen_illness_days_", days))) |> -->
-<!--   rename_with(~ str_remove(.x, prefix)) |> -->
-<!--   tbl_summary(by="primary_pathogen_illness_collapsed", -->
-<!--                 type = all_continuous() ~ "categorical" -->
-
-<!--             ) |> -->
-<!--   bold_labels() # |> -->
-<!--   # add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables) -->
-<!--   # bold_p() -->
-<!-- ``` -->
-
-
-<!-- ##### 180 days -->
-
-<!-- ```{r} -->
-<!-- days <- 180 -->
-<!-- prefix <- paste0("secondary_pathogen_illness_days_", days, "_") -->
-
-<!-- primary_one_row_secondary_each_col |> -->
-<!--   select(-ptid, -ends_with("dt"), -ends_with("_N")) |> -->
-<!--   mutate(primary_pathogen_illness_collapsed = fct_infreq(primary_pathogen_illness_collapsed)) |> -->
-<!--   select(primary_pathogen_illness_collapsed, -->
-<!--         starts_with(paste0("secondary_pathogen_illness_days_", days))) |> -->
-<!--   rename_with(~ str_remove(.x, prefix)) |> -->
-<!--   tbl_summary(by="primary_pathogen_illness_collapsed", -->
-<!--                 type = all_continuous() ~ "categorical" -->
-
-<!--             ) |> -->
-<!--   bold_labels() # |> -->
-<!--   # add_p(test = list(all_categorical() ~ "fisher.test.simulate.p.values")) |>  # this applies the custom test to all categorical variables) -->
-<!--   # bold_p() -->
-<!-- ``` -->
-
-<!-- # Visualization of secondary infections -->
-
-<!-- ```{r} -->
-<!-- all_secondary_infections |> -->
-<!--   filter(codetection == F) |> -->
-<!--   ggplot(aes(days_primary_to_secondary_pathogen, fill=secondary_pathogen_illness)) + -->
-<!--   geom_histogram() + -->
-<!--   facet_wrap(~primary_pathogen_illness) + -->
-<!--   theme_bw() -->
-<!-- ``` -->
-
-<!-- ```{r} -->
-<!-- all_secondary_infections |> -->
-<!--   filter(codetection == F) |> -->
-<!--   ggplot(aes(primary_pathogen_illness_start_dt, fill=secondary_pathogen_illness)) + -->
-<!--   geom_histogram() + -->
-<!--   facet_wrap(~primary_pathogen_illness) + -->
-<!--   theme_bw() -->
-<!-- ``` -->

@@ -95,8 +95,8 @@ map_illnesses <- function(illness_episodes_mapped) {
 base_ids <- read_rds(here::here(wd, "base_ids.rds"))
 
 
-all_illness_episodes_mapped_14 <-
-  read_rds(here::here(wd, "all_illness_episodes_mapped_14.rds")) |>
+all_illness_episodes_mapped_before_correction_14 <-
+  read_rds(here::here(wd, "all_illness_episodes_mapped_before_correction_14.rds")) |>
   map_illnesses()
 
 all_illness_episodes_mapped_21 <-
@@ -385,7 +385,7 @@ make_primary_one_row_secondary_each_col <- function(all_secondary_infections){
 Takes about 30 seconds each.
 
 ```{r}
-porsec_14 <- all_illness_episodes_mapped_14 |>
+porsec_before_correction_14 <- all_illness_episodes_mapped_before_correction_14 |>
   get_all_secondary_infections() |>
   make_primary_one_row_secondary_each_col()
 
@@ -396,7 +396,10 @@ porsec_21 <- all_illness_episodes_mapped_21 |>
 porsec_28 <- all_illness_episodes_mapped_28 |>
   get_all_secondary_infections() |>
   make_primary_one_row_secondary_each_col()
+```
 
+
+```{r eval=F}
 porsec_collapsed_14 <- all_illness_episodes_mapped_collapsed_14 |>
   get_all_secondary_infections() |>
   make_primary_one_row_secondary_each_col()
@@ -408,7 +411,10 @@ porsec_collapsed_28 <- all_illness_episodes_mapped_collapsed_28 |>
 porsec_asyx_14 <- all_illness_episodes_mapped_asyx_14|>
   get_all_secondary_infections() |>
   make_primary_one_row_secondary_each_col()
+```
 
+
+```{r}
 tictoc::tic()
 porsec_corrected_14 <- all_illness_episodes_mapped_corrected_14 |>
   get_all_secondary_infections() |>
@@ -425,12 +431,20 @@ tictoc::toc() # take about 30 seconds each
 ## Save all the primary one row secondary each col (`porsec`) data frames
 
 ```{r}
-saveRDS(porsec_14, here::here(wd, "porsec_14.rds"))
+saveRDS(porsec_before_correction_14, here::here(wd, "porsec_before_correction_14.rds"))
 saveRDS(porsec_21, here::here(wd, "porsec_21.rds"))
 saveRDS(porsec_28, here::here(wd, "porsec_28.rds"))
+```
+
+
+```{r eval=F}
 saveRDS(porsec_collapsed_14, here::here(wd, "porsec_collapsed_14.rds"))
 saveRDS(porsec_collapsed_28, here::here(wd, "porsec_collapsed_28.rds"))
 saveRDS(porsec_asyx_14, here::here(wd, "porsec_asyx_14.rds"))
+```
+
+
+```{r}
 saveRDS(porsec_corrected_14, here::here(wd, "porsec_corrected_14.rds"))
 saveRDS(porsec_corrected_asyx_14, here::here(wd, "porsec_corrected_asyx_14.rds"))
 ```

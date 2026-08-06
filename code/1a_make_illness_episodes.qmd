@@ -59,6 +59,7 @@ study_start <- as.Date("2022-06-10")
 study_end <- as.Date("2024-03-31")
 ```
 
+NOTE THAT I CHANGED THE 21 AND 28 DAY SENSITIVITY ANALYESES TO USE THE CORRECTED DATASET. DID NOT YET CHANGE THE COLLAPSED SENSITIVITY ANALYSIS.
 
 ```{r}
 base_ids <- read_rds(here::here("data/derived/base_ids.rds"))
@@ -216,25 +217,25 @@ ptid_illness_grid <-  expand.grid(ptid_i = ptids, illness_j = illness_cols) |>
   mutate(illness_j = as.character(illness_j))
 
 # map across all the patients and individual illnesses to get one all the individual illness episodes
-all_illness_episodes_mapped_14 <- future_map2_dfr(ptid_illness_grid$ptid_i, 
+all_illness_episodes_mapped_before_correction_14 <- future_map2_dfr(ptid_illness_grid$ptid_i, 
                                                   ptid_illness_grid$illness_j,
          ~get_illness_episode(.x, .y, dat_swab_minimum_oa_sx, case_free_days = 14))
 ```
 
-### Using only OA SX results, 21 day case-free episode definition
+### Using only OA SX CORRECTED results, 21 day case-free episode definition
 
 ```{r }
 # map across all the patients and individual illnesses to get one all the individual illness episodes
 all_illness_episodes_mapped_21 <- future_map2_dfr(ptid_illness_grid$ptid_i, ptid_illness_grid$illness_j,
-         ~get_illness_episode(.x, .y, dat_swab_minimum_oa_sx, case_free_days = 21))
+         ~get_illness_episode(.x, .y, dat_swab_minimum_oa_sx_corrected, case_free_days = 21))
 ```
 
-### Using only OA SX results, 28 day case-free episode definition
+### Using only OA SX CORRECTED results, 28 day case-free episode definition
 
 ```{r }
 # map across all the patients and individual illnesses to get one all the individual illness episodes
 all_illness_episodes_mapped_28 <- future_map2_dfr(ptid_illness_grid$ptid_i, ptid_illness_grid$illness_j,
-         ~get_illness_episode(.x, .y, dat_swab_minimum_oa_sx, case_free_days = 28))
+         ~get_illness_episode(.x, .y, dat_swab_minimum_oa_sx_corrected, case_free_days = 28))
 ```
 
 
@@ -245,13 +246,16 @@ all_illness_episodes_mapped_28 <- future_map2_dfr(ptid_illness_grid$ptid_i, ptid
 illness_cols_asyx <- dat_swab_minimum |> select(ends_with("_pos")) |> select(contains("flu"), contains("rsv"), contains("sars")) |> names()
 ptid_illness_asyx_grid <-  expand.grid(ptid_i = ptids, illness_j = illness_cols_asyx) |>
   mutate(illness_j = as.character(illness_j))
+```
 
+
+```{r eval=F}
 # map across all the patients and individual illnesses to get one all the individual illness episodes
 all_illness_episodes_mapped_asyx_14_tmp <- future_map2_dfr(ptid_illness_asyx_grid$ptid_i, ptid_illness_asyx_grid$illness_j,
          ~get_illness_episode(.x, .y, dat_swab_minimum, case_free_days = 14))
 
 all_illness_episodes_mapped_asyx_14 <-
-  all_illness_episodes_mapped_14 |>
+  all_illness_episodes_mapped_before_correction_14 |>
   filter(!str_detect(illness, "sars|flu|rsv")) |>
   full_join(all_illness_episodes_mapped_asyx_14_tmp)
 ```
@@ -285,7 +289,7 @@ all_illness_episodes_mapped_corrected_asyx_14 <-
 
 ### Episode definition only looks at groups of viruses (ignores positives from other subtypes) -- 14 day case free definition and OA SX results only
 
-```{r}
+```{r eval=F}
 illness_cols_collapsed <- dat_swab_minimum_collapsed  |> select(ends_with("pos")) |> names()
 ptid_illness_collapsed_grid <-  expand.grid(ptid_i = ptids, illness_j = illness_cols_collapsed) |>
   mutate(illness_j = as.character(illness_j))
@@ -297,7 +301,7 @@ all_illness_episodes_mapped_collapsed_14 <-  future_map2_dfr(ptid_illness_collap
 
 ### Episode definition only looks at groups of viruses (ignores positives from other subtypes) -- 28 day case free definition and OA SX results only
 
-```{r}
+```{r eval=F}
 # map across all the patients and individual illnesses to get one all the individual illness episodes
 all_illness_episodes_mapped_collapsed_28 <-  future_map2_dfr(ptid_illness_collapsed_grid$ptid_i, ptid_illness_collapsed_grid$illness_j,
          ~get_illness_episode(.x, .y, dat_swab_minimum_collapsed_oa_sx, case_free_days = 28))
@@ -310,15 +314,20 @@ all_illness_episodes_mapped_collapsed_28 <-  future_map2_dfr(ptid_illness_collap
 ```{r}
 wd <- "data/derived"
 
-write_rds(all_illness_episodes_mapped_14,
-          here::here(wd, "all_illness_episodes_mapped_14.rds"))
+write_rds(all_illness_episodes_mapped_before_correction_14,
+          here::here(wd, "all_illness_episodes_mapped_before_correction_14.rds"))
 
+# THESE USE CORRECTED DATASET
 write_rds(all_illness_episodes_mapped_21,
           here::here(wd, "all_illness_episodes_mapped_21.rds"))
 
+# THESE USE CORRECTED DATASET
 write_rds(all_illness_episodes_mapped_28,
           here::here(wd, "all_illness_episodes_mapped_28.rds"))
+```
 
+
+```{r eval=F}
 write_rds(all_illness_episodes_mapped_collapsed_14, 
           here::here(wd, "all_illness_episodes_mapped_collapsed_14.rds"))
 
@@ -327,7 +336,10 @@ write_rds(all_illness_episodes_mapped_collapsed_28,
 
 write_rds(all_illness_episodes_mapped_asyx_14, 
           here::here(wd, "all_illness_episodes_mapped_asyx_14.rds"))
+```
 
+
+```{r}
 write_rds(all_illness_episodes_mapped_corrected_14,
           here::here(wd, "all_illness_episodes_mapped_corrected_14.rds"))
 

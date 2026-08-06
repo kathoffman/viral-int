@@ -310,7 +310,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="cell-output cell-output-stdout">
 <pre><code>
 The downloaded binary packages are in
-    /var/folders/cg/2dsktz7161x9l8lbbw2z1lz00000gn/T//RtmpDpTSh7/downloaded_packages</code></pre>
+    /var/folders/cg/2dsktz7161x9l8lbbw2z1lz00000gn/T//RtmpasQBix/downloaded_packages</code></pre>
 </div>
 <details class="code-fold">
 <summary>Show code</summary>
@@ -376,8 +376,8 @@ The downloaded binary packages are in
 <summary>Show code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>base_ids <span class="ot">&lt;-</span> <span class="fu">read_rds</span>(here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"base_ids.rds"</span>))</span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_14 <span class="ot">&lt;-</span></span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">read_rds</span>(here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_14.rds"</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_before_correction_14 <span class="ot">&lt;-</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">read_rds</span>(here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_before_correction_14.rds"</span>)) <span class="sc">|&gt;</span></span>
 <span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">map_illnesses</span>()</span>
 <span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_21 <span class="ot">&lt;-</span></span>
@@ -434,7 +434,7 @@ The downloaded binary packages are in
 <div class="cell">
 <details class="code-fold">
 <summary>Show code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_14 <span class="sc">|&gt;</span> <span class="fu">count_total_illnesses</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_before_correction_14 <span class="sc">|&gt;</span> <span class="fu">count_total_illnesses</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output-display">
 <div id="jsgbozvhxc" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
@@ -1375,7 +1375,7 @@ The downloaded binary packages are in
 </thead>
 <tbody class="gt_table_body">
 <tr class="odd">
-<td class="gt_row gt_right" headers="n">10794</td>
+<td class="gt_row gt_right" headers="n">10723</td>
 </tr>
 </tbody>
 </table>
@@ -1852,7 +1852,7 @@ The downloaded binary packages are in
 </thead>
 <tbody class="gt_table_body">
 <tr class="odd">
-<td class="gt_row gt_right" headers="n">10551</td>
+<td class="gt_row gt_right" headers="n">10478</td>
 </tr>
 </tbody>
 </table>
@@ -4269,7 +4269,7 @@ The downloaded binary packages are in
 <div class="cell">
 <details class="code-fold">
 <summary>Show code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_14 <span class="sc">|&gt;</span> <span class="fu">count_each_illness</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_before_correction_14 <span class="sc">|&gt;</span> <span class="fu">count_each_illness</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output-display">
 <div id="xgyyxvlfdp" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
@@ -5282,19 +5282,19 @@ The downloaded binary packages are in
 <tbody class="gt_table_body">
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_adv_pos</td>
-<td class="gt_row gt_right" headers="n">754</td>
+<td class="gt_row gt_right" headers="n">746</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_ev_d68_pos</td>
-<td class="gt_row gt_right" headers="n">99</td>
+<td class="gt_row gt_right" headers="n">98</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_ev_pan_pos</td>
-<td class="gt_row gt_right" headers="n">816</td>
+<td class="gt_row gt_right" headers="n">799</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_flu_a_h1_pos</td>
-<td class="gt_row gt_right" headers="n">127</td>
+<td class="gt_row gt_right" headers="n">125</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_flu_a_h3_pos</td>
@@ -5302,7 +5302,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_flu_a_noh1h3_pos</td>
-<td class="gt_row gt_right" headers="n">144</td>
+<td class="gt_row gt_right" headers="n">142</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_flu_b_pos</td>
@@ -5310,47 +5310,47 @@ The downloaded binary packages are in
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_hcov_229e_pos</td>
-<td class="gt_row gt_right" headers="n">133</td>
+<td class="gt_row gt_right" headers="n">132</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_hcov_hku1_pos</td>
-<td class="gt_row gt_right" headers="n">363</td>
+<td class="gt_row gt_right" headers="n">361</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_hcov_nl63_pos</td>
-<td class="gt_row gt_right" headers="n">391</td>
+<td class="gt_row gt_right" headers="n">389</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_hcov_oc43_pos</td>
-<td class="gt_row gt_right" headers="n">452</td>
+<td class="gt_row gt_right" headers="n">450</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_hmpv_pos</td>
-<td class="gt_row gt_right" headers="n">364</td>
-</tr>
-<tr class="odd">
-<td class="gt_row gt_left" headers="illness">oa_hpiv_1or2_pos</td>
-<td class="gt_row gt_right" headers="n">301</td>
-</tr>
-<tr class="even">
-<td class="gt_row gt_left" headers="illness">oa_hpiv_3or4_pos</td>
 <td class="gt_row gt_right" headers="n">362</td>
 </tr>
 <tr class="odd">
+<td class="gt_row gt_left" headers="illness">oa_hpiv_1or2_pos</td>
+<td class="gt_row gt_right" headers="n">297</td>
+</tr>
+<tr class="even">
+<td class="gt_row gt_left" headers="illness">oa_hpiv_3or4_pos</td>
+<td class="gt_row gt_right" headers="n">358</td>
+</tr>
+<tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_rhinovirus_pos</td>
-<td class="gt_row gt_right" headers="n">4432</td>
+<td class="gt_row gt_right" headers="n">4405</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_rsv_a_pos</td>
-<td class="gt_row gt_right" headers="n">299</td>
+<td class="gt_row gt_right" headers="n">298</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_rsv_b_pos</td>
-<td class="gt_row gt_right" headers="n">197</td>
+<td class="gt_row gt_right" headers="n">196</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_sars_cov_2_pos</td>
-<td class="gt_row gt_right" headers="n">1363</td>
+<td class="gt_row gt_right" headers="n">1368</td>
 </tr>
 </tbody>
 </table>
@@ -5829,19 +5829,19 @@ The downloaded binary packages are in
 <tbody class="gt_table_body">
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_adv_pos</td>
-<td class="gt_row gt_right" headers="n">706</td>
+<td class="gt_row gt_right" headers="n">698</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_ev_d68_pos</td>
-<td class="gt_row gt_right" headers="n">98</td>
+<td class="gt_row gt_right" headers="n">97</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_ev_pan_pos</td>
-<td class="gt_row gt_right" headers="n">812</td>
+<td class="gt_row gt_right" headers="n">795</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_flu_a_h1_pos</td>
-<td class="gt_row gt_right" headers="n">127</td>
+<td class="gt_row gt_right" headers="n">125</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_flu_a_h3_pos</td>
@@ -5849,7 +5849,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_flu_a_noh1h3_pos</td>
-<td class="gt_row gt_right" headers="n">143</td>
+<td class="gt_row gt_right" headers="n">141</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_flu_b_pos</td>
@@ -5857,47 +5857,47 @@ The downloaded binary packages are in
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_hcov_229e_pos</td>
-<td class="gt_row gt_right" headers="n">133</td>
+<td class="gt_row gt_right" headers="n">132</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_hcov_hku1_pos</td>
-<td class="gt_row gt_right" headers="n">363</td>
+<td class="gt_row gt_right" headers="n">361</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_hcov_nl63_pos</td>
-<td class="gt_row gt_right" headers="n">389</td>
+<td class="gt_row gt_right" headers="n">387</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_hcov_oc43_pos</td>
-<td class="gt_row gt_right" headers="n">448</td>
+<td class="gt_row gt_right" headers="n">446</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_hmpv_pos</td>
-<td class="gt_row gt_right" headers="n">363</td>
+<td class="gt_row gt_right" headers="n">361</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_hpiv_1or2_pos</td>
-<td class="gt_row gt_right" headers="n">297</td>
+<td class="gt_row gt_right" headers="n">293</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_hpiv_3or4_pos</td>
-<td class="gt_row gt_right" headers="n">357</td>
+<td class="gt_row gt_right" headers="n">353</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_rhinovirus_pos</td>
-<td class="gt_row gt_right" headers="n">4271</td>
+<td class="gt_row gt_right" headers="n">4246</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_rsv_a_pos</td>
-<td class="gt_row gt_right" headers="n">297</td>
+<td class="gt_row gt_right" headers="n">296</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_rsv_b_pos</td>
-<td class="gt_row gt_right" headers="n">197</td>
+<td class="gt_row gt_right" headers="n">196</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_sars_cov_2_pos</td>
-<td class="gt_row gt_right" headers="n">1354</td>
+<td class="gt_row gt_right" headers="n">1355</td>
 </tr>
 </tbody>
 </table>
@@ -8045,7 +8045,7 @@ The downloaded binary packages are in
 <div class="cell">
 <details class="code-fold">
 <summary>Show code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb25"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_14 <span class="sc">|&gt;</span> <span class="fu">count_collapsed_illnesses</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb25"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_before_correction_14 <span class="sc">|&gt;</span> <span class="fu">count_collapsed_illnesses</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output-display">
 <div id="mdjglmgzsd" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
@@ -9022,39 +9022,39 @@ The downloaded binary packages are in
 <tbody class="gt_table_body">
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">ADV</td>
-<td class="gt_row gt_right" headers="n">754</td>
+<td class="gt_row gt_right" headers="n">746</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness_collapsed">EV</td>
-<td class="gt_row gt_right" headers="n">915</td>
+<td class="gt_row gt_right" headers="n">897</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">FLU</td>
-<td class="gt_row gt_right" headers="n">468</td>
+<td class="gt_row gt_right" headers="n">464</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness_collapsed">HCOV</td>
-<td class="gt_row gt_right" headers="n">1339</td>
+<td class="gt_row gt_right" headers="n">1332</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">HMPV</td>
-<td class="gt_row gt_right" headers="n">364</td>
+<td class="gt_row gt_right" headers="n">362</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness_collapsed">HPIV</td>
-<td class="gt_row gt_right" headers="n">663</td>
+<td class="gt_row gt_right" headers="n">655</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">RSV</td>
-<td class="gt_row gt_right" headers="n">496</td>
+<td class="gt_row gt_right" headers="n">494</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness_collapsed">RV</td>
-<td class="gt_row gt_right" headers="n">4432</td>
+<td class="gt_row gt_right" headers="n">4405</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">SC2</td>
-<td class="gt_row gt_right" headers="n">1363</td>
+<td class="gt_row gt_right" headers="n">1368</td>
 </tr>
 </tbody>
 </table>
@@ -9533,39 +9533,39 @@ The downloaded binary packages are in
 <tbody class="gt_table_body">
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">ADV</td>
-<td class="gt_row gt_right" headers="n">706</td>
+<td class="gt_row gt_right" headers="n">698</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness_collapsed">EV</td>
-<td class="gt_row gt_right" headers="n">910</td>
+<td class="gt_row gt_right" headers="n">892</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">FLU</td>
-<td class="gt_row gt_right" headers="n">466</td>
+<td class="gt_row gt_right" headers="n">462</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness_collapsed">HCOV</td>
-<td class="gt_row gt_right" headers="n">1333</td>
+<td class="gt_row gt_right" headers="n">1326</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">HMPV</td>
-<td class="gt_row gt_right" headers="n">363</td>
+<td class="gt_row gt_right" headers="n">361</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness_collapsed">HPIV</td>
-<td class="gt_row gt_right" headers="n">654</td>
+<td class="gt_row gt_right" headers="n">646</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">RSV</td>
-<td class="gt_row gt_right" headers="n">494</td>
+<td class="gt_row gt_right" headers="n">492</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness_collapsed">RV</td>
-<td class="gt_row gt_right" headers="n">4271</td>
+<td class="gt_row gt_right" headers="n">4246</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">SC2</td>
-<td class="gt_row gt_right" headers="n">1354</td>
+<td class="gt_row gt_right" headers="n">1355</td>
 </tr>
 </tbody>
 </table>
@@ -11642,7 +11642,7 @@ The downloaded binary packages are in
 <div class="cell">
 <details class="code-fold">
 <summary>Show code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb33"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_14 <span class="sc">|&gt;</span> <span class="fu">count_distinct_participant_illnesses</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb33"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_before_correction_14 <span class="sc">|&gt;</span> <span class="fu">count_distinct_participant_illnesses</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output-display">
 <div id="igmdyhcxvu" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
@@ -12655,19 +12655,19 @@ The downloaded binary packages are in
 <tbody class="gt_table_body">
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_adv_pos</td>
-<td class="gt_row gt_right" headers="n">479</td>
+<td class="gt_row gt_right" headers="n">474</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_ev_d68_pos</td>
-<td class="gt_row gt_right" headers="n">98</td>
+<td class="gt_row gt_right" headers="n">97</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_ev_pan_pos</td>
-<td class="gt_row gt_right" headers="n">698</td>
+<td class="gt_row gt_right" headers="n">685</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_flu_a_h1_pos</td>
-<td class="gt_row gt_right" headers="n">127</td>
+<td class="gt_row gt_right" headers="n">125</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_flu_a_h3_pos</td>
@@ -12675,7 +12675,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_flu_a_noh1h3_pos</td>
-<td class="gt_row gt_right" headers="n">140</td>
+<td class="gt_row gt_right" headers="n">138</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_flu_b_pos</td>
@@ -12683,43 +12683,43 @@ The downloaded binary packages are in
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_hcov_229e_pos</td>
-<td class="gt_row gt_right" headers="n">132</td>
+<td class="gt_row gt_right" headers="n">131</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_hcov_hku1_pos</td>
-<td class="gt_row gt_right" headers="n">355</td>
+<td class="gt_row gt_right" headers="n">353</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_hcov_nl63_pos</td>
-<td class="gt_row gt_right" headers="n">379</td>
+<td class="gt_row gt_right" headers="n">377</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_hcov_oc43_pos</td>
-<td class="gt_row gt_right" headers="n">435</td>
+<td class="gt_row gt_right" headers="n">433</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_hmpv_pos</td>
-<td class="gt_row gt_right" headers="n">361</td>
+<td class="gt_row gt_right" headers="n">359</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_hpiv_1or2_pos</td>
-<td class="gt_row gt_right" headers="n">285</td>
+<td class="gt_row gt_right" headers="n">282</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_hpiv_3or4_pos</td>
-<td class="gt_row gt_right" headers="n">335</td>
+<td class="gt_row gt_right" headers="n">332</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_rhinovirus_pos</td>
-<td class="gt_row gt_right" headers="n">2170</td>
+<td class="gt_row gt_right" headers="n">2167</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_rsv_a_pos</td>
-<td class="gt_row gt_right" headers="n">290</td>
+<td class="gt_row gt_right" headers="n">289</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_rsv_b_pos</td>
-<td class="gt_row gt_right" headers="n">193</td>
+<td class="gt_row gt_right" headers="n">192</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_sars_cov_2_pos</td>
@@ -13202,19 +13202,19 @@ The downloaded binary packages are in
 <tbody class="gt_table_body">
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_adv_pos</td>
-<td class="gt_row gt_right" headers="n">479</td>
+<td class="gt_row gt_right" headers="n">474</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_ev_d68_pos</td>
-<td class="gt_row gt_right" headers="n">98</td>
+<td class="gt_row gt_right" headers="n">97</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_ev_pan_pos</td>
-<td class="gt_row gt_right" headers="n">698</td>
+<td class="gt_row gt_right" headers="n">685</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_flu_a_h1_pos</td>
-<td class="gt_row gt_right" headers="n">127</td>
+<td class="gt_row gt_right" headers="n">125</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_flu_a_h3_pos</td>
@@ -13222,7 +13222,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_flu_a_noh1h3_pos</td>
-<td class="gt_row gt_right" headers="n">140</td>
+<td class="gt_row gt_right" headers="n">138</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_flu_b_pos</td>
@@ -13230,43 +13230,43 @@ The downloaded binary packages are in
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_hcov_229e_pos</td>
-<td class="gt_row gt_right" headers="n">132</td>
+<td class="gt_row gt_right" headers="n">131</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_hcov_hku1_pos</td>
-<td class="gt_row gt_right" headers="n">355</td>
+<td class="gt_row gt_right" headers="n">353</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_hcov_nl63_pos</td>
-<td class="gt_row gt_right" headers="n">379</td>
+<td class="gt_row gt_right" headers="n">377</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_hcov_oc43_pos</td>
-<td class="gt_row gt_right" headers="n">435</td>
+<td class="gt_row gt_right" headers="n">433</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_hmpv_pos</td>
-<td class="gt_row gt_right" headers="n">361</td>
+<td class="gt_row gt_right" headers="n">359</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_hpiv_1or2_pos</td>
-<td class="gt_row gt_right" headers="n">285</td>
+<td class="gt_row gt_right" headers="n">282</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_hpiv_3or4_pos</td>
-<td class="gt_row gt_right" headers="n">335</td>
+<td class="gt_row gt_right" headers="n">332</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_rhinovirus_pos</td>
-<td class="gt_row gt_right" headers="n">2170</td>
+<td class="gt_row gt_right" headers="n">2167</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_rsv_a_pos</td>
-<td class="gt_row gt_right" headers="n">290</td>
+<td class="gt_row gt_right" headers="n">289</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_rsv_b_pos</td>
-<td class="gt_row gt_right" headers="n">193</td>
+<td class="gt_row gt_right" headers="n">192</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_sars_cov_2_pos</td>
@@ -15419,7 +15419,7 @@ The downloaded binary packages are in
 <div class="cell">
 <details class="code-fold">
 <summary>Show code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb41"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_14 <span class="sc">|&gt;</span> <span class="fu">count_distinct_collapsed_participant_illnesses</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb41"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_before_correction_14 <span class="sc">|&gt;</span> <span class="fu">count_distinct_collapsed_participant_illnesses</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output-display">
 <div id="vhorhnbpqq" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
@@ -16396,35 +16396,35 @@ The downloaded binary packages are in
 <tbody class="gt_table_body">
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">ADV</td>
-<td class="gt_row gt_right" headers="n">479</td>
+<td class="gt_row gt_right" headers="n">474</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness_collapsed">EV</td>
-<td class="gt_row gt_right" headers="n">717</td>
+<td class="gt_row gt_right" headers="n">704</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">FLU</td>
-<td class="gt_row gt_right" headers="n">423</td>
+<td class="gt_row gt_right" headers="n">421</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness_collapsed">HCOV</td>
-<td class="gt_row gt_right" headers="n">1084</td>
+<td class="gt_row gt_right" headers="n">1077</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">HMPV</td>
-<td class="gt_row gt_right" headers="n">361</td>
+<td class="gt_row gt_right" headers="n">359</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness_collapsed">HPIV</td>
-<td class="gt_row gt_right" headers="n">573</td>
+<td class="gt_row gt_right" headers="n">568</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">RSV</td>
-<td class="gt_row gt_right" headers="n">471</td>
+<td class="gt_row gt_right" headers="n">469</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness_collapsed">RV</td>
-<td class="gt_row gt_right" headers="n">2170</td>
+<td class="gt_row gt_right" headers="n">2167</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">SC2</td>
@@ -16907,35 +16907,35 @@ The downloaded binary packages are in
 <tbody class="gt_table_body">
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">ADV</td>
-<td class="gt_row gt_right" headers="n">479</td>
+<td class="gt_row gt_right" headers="n">474</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness_collapsed">EV</td>
-<td class="gt_row gt_right" headers="n">717</td>
+<td class="gt_row gt_right" headers="n">704</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">FLU</td>
-<td class="gt_row gt_right" headers="n">423</td>
+<td class="gt_row gt_right" headers="n">421</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness_collapsed">HCOV</td>
-<td class="gt_row gt_right" headers="n">1084</td>
+<td class="gt_row gt_right" headers="n">1077</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">HMPV</td>
-<td class="gt_row gt_right" headers="n">361</td>
+<td class="gt_row gt_right" headers="n">359</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness_collapsed">HPIV</td>
-<td class="gt_row gt_right" headers="n">573</td>
+<td class="gt_row gt_right" headers="n">568</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">RSV</td>
-<td class="gt_row gt_right" headers="n">471</td>
+<td class="gt_row gt_right" headers="n">469</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness_collapsed">RV</td>
-<td class="gt_row gt_right" headers="n">2170</td>
+<td class="gt_row gt_right" headers="n">2167</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness_collapsed">SC2</td>
@@ -19021,7 +19021,7 @@ The downloaded binary packages are in
 <div class="cell">
 <details class="code-fold">
 <summary>Show code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb49"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_14 <span class="sc">|&gt;</span> <span class="fu">illness_episode_numbers</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb49"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_before_correction_14 <span class="sc">|&gt;</span> <span class="fu">illness_episode_numbers</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output-display">
 <div id="drypoibtzg" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
@@ -20239,11 +20239,11 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first even">
 <td class="gt_row gt_right" headers="oa_adv_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_adv_pos  n">335</td>
+<td class="gt_row gt_right" headers="oa_adv_pos  n">330</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_adv_pos  sum_specific_illness_episodes">2</td>
-<td class="gt_row gt_right" headers="oa_adv_pos  n">76</td>
+<td class="gt_row gt_right" headers="oa_adv_pos  n">77</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_adv_pos  sum_specific_illness_episodes">3</td>
@@ -20251,15 +20251,15 @@ The downloaded binary packages are in
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_adv_pos  sum_specific_illness_episodes">4</td>
-<td class="gt_row gt_right" headers="oa_adv_pos  n">18</td>
+<td class="gt_row gt_right" headers="oa_adv_pos  n">17</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_adv_pos  sum_specific_illness_episodes">5</td>
-<td class="gt_row gt_right" headers="oa_adv_pos  n">10</td>
+<td class="gt_row gt_right" headers="oa_adv_pos  n">11</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_adv_pos  sum_specific_illness_episodes">6</td>
-<td class="gt_row gt_right" headers="oa_adv_pos  n">4</td>
+<td class="gt_row gt_right" headers="oa_adv_pos  n">3</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_adv_pos  sum_specific_illness_episodes">7</td>
@@ -20274,7 +20274,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first odd">
 <td class="gt_row gt_right" headers="oa_ev_d68_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_ev_d68_pos  n">97</td>
+<td class="gt_row gt_right" headers="oa_ev_d68_pos  n">96</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_ev_d68_pos  sum_specific_illness_episodes">2</td>
@@ -20285,15 +20285,15 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first even">
 <td class="gt_row gt_right" headers="oa_ev_pan_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_ev_pan_pos  n">598</td>
+<td class="gt_row gt_right" headers="oa_ev_pan_pos  n">588</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_ev_pan_pos  sum_specific_illness_episodes">2</td>
-<td class="gt_row gt_right" headers="oa_ev_pan_pos  n">86</td>
+<td class="gt_row gt_right" headers="oa_ev_pan_pos  n">84</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_ev_pan_pos  sum_specific_illness_episodes">3</td>
-<td class="gt_row gt_right" headers="oa_ev_pan_pos  n">11</td>
+<td class="gt_row gt_right" headers="oa_ev_pan_pos  n">10</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_ev_pan_pos  sum_specific_illness_episodes">4</td>
@@ -20308,7 +20308,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first even">
 <td class="gt_row gt_right" headers="oa_flu_a_h1_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_flu_a_h1_pos  n">127</td>
+<td class="gt_row gt_right" headers="oa_flu_a_h1_pos  n">125</td>
 </tr>
 <tr class="gt_group_heading_row odd">
 <th colspan="2" id="oa_flu_a_h3_pos" class="gt_group_heading" data-quarto-table-cell-role="th" scope="colgroup">oa_flu_a_h3_pos</th>
@@ -20326,7 +20326,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first odd">
 <td class="gt_row gt_right" headers="oa_flu_a_noh1h3_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_flu_a_noh1h3_pos  n">136</td>
+<td class="gt_row gt_right" headers="oa_flu_a_noh1h3_pos  n">134</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_flu_a_noh1h3_pos  sum_specific_illness_episodes">2</td>
@@ -20344,7 +20344,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first even">
 <td class="gt_row gt_right" headers="oa_hcov_229e_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_hcov_229e_pos  n">131</td>
+<td class="gt_row gt_right" headers="oa_hcov_229e_pos  n">130</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_hcov_229e_pos  sum_specific_illness_episodes">2</td>
@@ -20355,7 +20355,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first odd">
 <td class="gt_row gt_right" headers="oa_hcov_hku1_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_hcov_hku1_pos  n">347</td>
+<td class="gt_row gt_right" headers="oa_hcov_hku1_pos  n">345</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_hcov_hku1_pos  sum_specific_illness_episodes">2</td>
@@ -20366,7 +20366,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first even">
 <td class="gt_row gt_right" headers="oa_hcov_nl63_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_hcov_nl63_pos  n">368</td>
+<td class="gt_row gt_right" headers="oa_hcov_nl63_pos  n">366</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_hcov_nl63_pos  sum_specific_illness_episodes">2</td>
@@ -20381,7 +20381,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first even">
 <td class="gt_row gt_right" headers="oa_hcov_oc43_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_hcov_oc43_pos  n">418</td>
+<td class="gt_row gt_right" headers="oa_hcov_oc43_pos  n">416</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_hcov_oc43_pos  sum_specific_illness_episodes">2</td>
@@ -20392,7 +20392,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first odd">
 <td class="gt_row gt_right" headers="oa_hmpv_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_hmpv_pos  n">358</td>
+<td class="gt_row gt_right" headers="oa_hmpv_pos  n">356</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_hmpv_pos  sum_specific_illness_episodes">2</td>
@@ -20403,22 +20403,22 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first even">
 <td class="gt_row gt_right" headers="oa_hpiv_1or2_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_hpiv_1or2_pos  n">269</td>
+<td class="gt_row gt_right" headers="oa_hpiv_1or2_pos  n">267</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_hpiv_1or2_pos  sum_specific_illness_episodes">2</td>
-<td class="gt_row gt_right" headers="oa_hpiv_1or2_pos  n">16</td>
+<td class="gt_row gt_right" headers="oa_hpiv_1or2_pos  n">15</td>
 </tr>
 <tr class="gt_group_heading_row even">
 <th colspan="2" id="oa_hpiv_3or4_pos" class="gt_group_heading" data-quarto-table-cell-role="th" scope="colgroup">oa_hpiv_3or4_pos</th>
 </tr>
 <tr class="gt_row_group_first odd">
 <td class="gt_row gt_right" headers="oa_hpiv_3or4_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_hpiv_3or4_pos  n">310</td>
+<td class="gt_row gt_right" headers="oa_hpiv_3or4_pos  n">308</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_hpiv_3or4_pos  sum_specific_illness_episodes">2</td>
-<td class="gt_row gt_right" headers="oa_hpiv_3or4_pos  n">23</td>
+<td class="gt_row gt_right" headers="oa_hpiv_3or4_pos  n">22</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_hpiv_3or4_pos  sum_specific_illness_episodes">3</td>
@@ -20429,31 +20429,31 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first odd">
 <td class="gt_row gt_right" headers="oa_rhinovirus_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">1028</td>
+<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">1036</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_rhinovirus_pos  sum_specific_illness_episodes">2</td>
-<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">574</td>
+<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">567</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_rhinovirus_pos  sum_specific_illness_episodes">3</td>
-<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">298</td>
+<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">296</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_rhinovirus_pos  sum_specific_illness_episodes">4</td>
-<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">119</td>
+<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">118</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_rhinovirus_pos  sum_specific_illness_episodes">5</td>
-<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">76</td>
+<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">79</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_rhinovirus_pos  sum_specific_illness_episodes">6</td>
-<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">44</td>
+<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">42</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_rhinovirus_pos  sum_specific_illness_episodes">7</td>
-<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">13</td>
+<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">11</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_rhinovirus_pos  sum_specific_illness_episodes">8</td>
@@ -20472,7 +20472,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first even">
 <td class="gt_row gt_right" headers="oa_rsv_a_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_rsv_a_pos  n">281</td>
+<td class="gt_row gt_right" headers="oa_rsv_a_pos  n">280</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_rsv_a_pos  sum_specific_illness_episodes">2</td>
@@ -20483,7 +20483,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first odd">
 <td class="gt_row gt_right" headers="oa_rsv_b_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_rsv_b_pos  n">190</td>
+<td class="gt_row gt_right" headers="oa_rsv_b_pos  n">189</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_rsv_b_pos  sum_specific_illness_episodes">2</td>
@@ -20498,15 +20498,15 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first odd">
 <td class="gt_row gt_right" headers="oa_sars_cov_2_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_sars_cov_2_pos  n">1124</td>
+<td class="gt_row gt_right" headers="oa_sars_cov_2_pos  n">1120</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_sars_cov_2_pos  sum_specific_illness_episodes">2</td>
-<td class="gt_row gt_right" headers="oa_sars_cov_2_pos  n">115</td>
+<td class="gt_row gt_right" headers="oa_sars_cov_2_pos  n">118</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_sars_cov_2_pos  sum_specific_illness_episodes">3</td>
-<td class="gt_row gt_right" headers="oa_sars_cov_2_pos  n">3</td>
+<td class="gt_row gt_right" headers="oa_sars_cov_2_pos  n">4</td>
 </tr>
 </tbody>
 </table>
@@ -20988,11 +20988,11 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first even">
 <td class="gt_row gt_right" headers="oa_adv_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_adv_pos  n">346</td>
+<td class="gt_row gt_right" headers="oa_adv_pos  n">341</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_adv_pos  sum_specific_illness_episodes">2</td>
-<td class="gt_row gt_right" headers="oa_adv_pos  n">76</td>
+<td class="gt_row gt_right" headers="oa_adv_pos  n">77</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_adv_pos  sum_specific_illness_episodes">3</td>
@@ -21000,37 +21000,37 @@ The downloaded binary packages are in
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_adv_pos  sum_specific_illness_episodes">4</td>
-<td class="gt_row gt_right" headers="oa_adv_pos  n">20</td>
+<td class="gt_row gt_right" headers="oa_adv_pos  n">19</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_adv_pos  sum_specific_illness_episodes">5</td>
-<td class="gt_row gt_right" headers="oa_adv_pos  n">4</td>
+<td class="gt_row gt_right" headers="oa_adv_pos  n">5</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_adv_pos  sum_specific_illness_episodes">6</td>
-<td class="gt_row gt_right" headers="oa_adv_pos  n">3</td>
+<td class="gt_row gt_right" headers="oa_adv_pos  n">2</td>
 </tr>
 <tr class="gt_group_heading_row even">
 <th colspan="2" id="oa_ev_d68_pos" class="gt_group_heading" data-quarto-table-cell-role="th" scope="colgroup">oa_ev_d68_pos</th>
 </tr>
 <tr class="gt_row_group_first odd">
 <td class="gt_row gt_right" headers="oa_ev_d68_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_ev_d68_pos  n">98</td>
+<td class="gt_row gt_right" headers="oa_ev_d68_pos  n">97</td>
 </tr>
 <tr class="gt_group_heading_row even">
 <th colspan="2" id="oa_ev_pan_pos" class="gt_group_heading" data-quarto-table-cell-role="th" scope="colgroup">oa_ev_pan_pos</th>
 </tr>
 <tr class="gt_row_group_first odd">
 <td class="gt_row gt_right" headers="oa_ev_pan_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_ev_pan_pos  n">599</td>
+<td class="gt_row gt_right" headers="oa_ev_pan_pos  n">589</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_ev_pan_pos  sum_specific_illness_episodes">2</td>
-<td class="gt_row gt_right" headers="oa_ev_pan_pos  n">87</td>
+<td class="gt_row gt_right" headers="oa_ev_pan_pos  n">85</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_ev_pan_pos  sum_specific_illness_episodes">3</td>
-<td class="gt_row gt_right" headers="oa_ev_pan_pos  n">10</td>
+<td class="gt_row gt_right" headers="oa_ev_pan_pos  n">9</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_ev_pan_pos  sum_specific_illness_episodes">4</td>
@@ -21045,7 +21045,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first odd">
 <td class="gt_row gt_right" headers="oa_flu_a_h1_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_flu_a_h1_pos  n">127</td>
+<td class="gt_row gt_right" headers="oa_flu_a_h1_pos  n">125</td>
 </tr>
 <tr class="gt_group_heading_row even">
 <th colspan="2" id="oa_flu_a_h3_pos" class="gt_group_heading" data-quarto-table-cell-role="th" scope="colgroup">oa_flu_a_h3_pos</th>
@@ -21063,7 +21063,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first even">
 <td class="gt_row gt_right" headers="oa_flu_a_noh1h3_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_flu_a_noh1h3_pos  n">137</td>
+<td class="gt_row gt_right" headers="oa_flu_a_noh1h3_pos  n">135</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_flu_a_noh1h3_pos  sum_specific_illness_episodes">2</td>
@@ -21081,7 +21081,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first odd">
 <td class="gt_row gt_right" headers="oa_hcov_229e_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_hcov_229e_pos  n">131</td>
+<td class="gt_row gt_right" headers="oa_hcov_229e_pos  n">130</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_hcov_229e_pos  sum_specific_illness_episodes">2</td>
@@ -21092,7 +21092,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first even">
 <td class="gt_row gt_right" headers="oa_hcov_hku1_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_hcov_hku1_pos  n">347</td>
+<td class="gt_row gt_right" headers="oa_hcov_hku1_pos  n">345</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_hcov_hku1_pos  sum_specific_illness_episodes">2</td>
@@ -21103,7 +21103,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first odd">
 <td class="gt_row gt_right" headers="oa_hcov_nl63_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_hcov_nl63_pos  n">370</td>
+<td class="gt_row gt_right" headers="oa_hcov_nl63_pos  n">368</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_hcov_nl63_pos  sum_specific_illness_episodes">2</td>
@@ -21118,7 +21118,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first odd">
 <td class="gt_row gt_right" headers="oa_hcov_oc43_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_hcov_oc43_pos  n">422</td>
+<td class="gt_row gt_right" headers="oa_hcov_oc43_pos  n">420</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_hcov_oc43_pos  sum_specific_illness_episodes">2</td>
@@ -21129,7 +21129,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first even">
 <td class="gt_row gt_right" headers="oa_hmpv_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_hmpv_pos  n">359</td>
+<td class="gt_row gt_right" headers="oa_hmpv_pos  n">357</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_hmpv_pos  sum_specific_illness_episodes">2</td>
@@ -21140,22 +21140,22 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first odd">
 <td class="gt_row gt_right" headers="oa_hpiv_1or2_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_hpiv_1or2_pos  n">273</td>
+<td class="gt_row gt_right" headers="oa_hpiv_1or2_pos  n">271</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_hpiv_1or2_pos  sum_specific_illness_episodes">2</td>
-<td class="gt_row gt_right" headers="oa_hpiv_1or2_pos  n">12</td>
+<td class="gt_row gt_right" headers="oa_hpiv_1or2_pos  n">11</td>
 </tr>
 <tr class="gt_group_heading_row odd">
 <th colspan="2" id="oa_hpiv_3or4_pos" class="gt_group_heading" data-quarto-table-cell-role="th" scope="colgroup">oa_hpiv_3or4_pos</th>
 </tr>
 <tr class="gt_row_group_first even">
 <td class="gt_row gt_right" headers="oa_hpiv_3or4_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_hpiv_3or4_pos  n">314</td>
+<td class="gt_row gt_right" headers="oa_hpiv_3or4_pos  n">312</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_hpiv_3or4_pos  sum_specific_illness_episodes">2</td>
-<td class="gt_row gt_right" headers="oa_hpiv_3or4_pos  n">20</td>
+<td class="gt_row gt_right" headers="oa_hpiv_3or4_pos  n">19</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_hpiv_3or4_pos  sum_specific_illness_episodes">3</td>
@@ -21166,27 +21166,27 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first even">
 <td class="gt_row gt_right" headers="oa_rhinovirus_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">1047</td>
+<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">1054</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_rhinovirus_pos  sum_specific_illness_episodes">2</td>
-<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">597</td>
+<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">591</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_rhinovirus_pos  sum_specific_illness_episodes">3</td>
-<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">281</td>
+<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">279</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_rhinovirus_pos  sum_specific_illness_episodes">4</td>
-<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">116</td>
+<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">118</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_rhinovirus_pos  sum_specific_illness_episodes">5</td>
-<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">73</td>
+<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">71</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_rhinovirus_pos  sum_specific_illness_episodes">6</td>
-<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">40</td>
+<td class="gt_row gt_right" headers="oa_rhinovirus_pos  n">38</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_rhinovirus_pos  sum_specific_illness_episodes">7</td>
@@ -21201,7 +21201,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first odd">
 <td class="gt_row gt_right" headers="oa_rsv_a_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_rsv_a_pos  n">283</td>
+<td class="gt_row gt_right" headers="oa_rsv_a_pos  n">282</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_rsv_a_pos  sum_specific_illness_episodes">2</td>
@@ -21212,7 +21212,7 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first even">
 <td class="gt_row gt_right" headers="oa_rsv_b_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_rsv_b_pos  n">190</td>
+<td class="gt_row gt_right" headers="oa_rsv_b_pos  n">189</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_rsv_b_pos  sum_specific_illness_episodes">2</td>
@@ -21227,11 +21227,11 @@ The downloaded binary packages are in
 </tr>
 <tr class="gt_row_group_first even">
 <td class="gt_row gt_right" headers="oa_sars_cov_2_pos  sum_specific_illness_episodes">1</td>
-<td class="gt_row gt_right" headers="oa_sars_cov_2_pos  n">1133</td>
+<td class="gt_row gt_right" headers="oa_sars_cov_2_pos  n">1132</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_right" headers="oa_sars_cov_2_pos  sum_specific_illness_episodes">2</td>
-<td class="gt_row gt_right" headers="oa_sars_cov_2_pos  n">106</td>
+<td class="gt_row gt_right" headers="oa_sars_cov_2_pos  n">107</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_right" headers="oa_sars_cov_2_pos  sum_specific_illness_episodes">3</td>
@@ -24116,7 +24116,7 @@ The downloaded binary packages are in
 <div class="cell">
 <details class="code-fold">
 <summary>Show code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb57"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb57-1"><a href="#cb57-1" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_14 <span class="sc">|&gt;</span> <span class="fu">days_dist_tbl</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb57"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb57-1"><a href="#cb57-1" aria-hidden="true" tabindex="-1"></a>all_illness_episodes_mapped_before_correction_14 <span class="sc">|&gt;</span> <span class="fu">days_dist_tbl</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output-display">
 <div id="kklsmgytko" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
@@ -25169,8 +25169,8 @@ The downloaded binary packages are in
 <tbody class="gt_table_body">
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_adv_pos</td>
-<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">98.5</td>
-<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">61.0</td>
+<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">99.5</td>
+<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">62.0</td>
 <td class="gt_row gt_right" headers="min_days_between_multiple_episodes">21.0</td>
 <td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">21.0</td>
 </tr>
@@ -25183,10 +25183,10 @@ The downloaded binary packages are in
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_ev_pan_pos</td>
-<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">171.7</td>
-<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">133.0</td>
+<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">170.9</td>
+<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">132.0</td>
 <td class="gt_row gt_right" headers="min_days_between_multiple_episodes">21.0</td>
-<td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">42.7</td>
+<td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">42.3</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_flu_a_h3_pos</td>
@@ -25239,21 +25239,21 @@ The downloaded binary packages are in
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_hpiv_1or2_pos</td>
-<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">87.8</td>
-<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">50.5</td>
+<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">90.1</td>
+<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">49.0</td>
 <td class="gt_row gt_right" headers="min_days_between_multiple_episodes">21.0</td>
-<td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">21.5</td>
+<td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">21.4</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_hpiv_3or4_pos</td>
-<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">176.4</td>
-<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">140.0</td>
+<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">173.0</td>
+<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">136.5</td>
 <td class="gt_row gt_right" headers="min_days_between_multiple_episodes">21.0</td>
-<td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">24.0</td>
+<td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">23.5</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_rhinovirus_pos</td>
-<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">125.5</td>
+<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">125.9</td>
 <td class="gt_row gt_right" headers="median_days_between_multiple_episodes">98.0</td>
 <td class="gt_row gt_right" headers="min_days_between_multiple_episodes">21.0</td>
 <td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">28.0</td>
@@ -25274,10 +25274,10 @@ The downloaded binary packages are in
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_sars_cov_2_pos</td>
-<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">222.8</td>
-<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">216.0</td>
-<td class="gt_row gt_right" headers="min_days_between_multiple_episodes">22.0</td>
-<td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">35.0</td>
+<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">216.4</td>
+<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">213.0</td>
+<td class="gt_row gt_right" headers="min_days_between_multiple_episodes">21.0</td>
+<td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">27.5</td>
 </tr>
 </tbody>
 </table>
@@ -25756,17 +25756,17 @@ The downloaded binary packages are in
 <tbody class="gt_table_body">
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_adv_pos</td>
-<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">114.7</td>
-<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">84.0</td>
+<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">116.2</td>
+<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">84.5</td>
 <td class="gt_row gt_right" headers="min_days_between_multiple_episodes">28.0</td>
 <td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">28.0</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_ev_pan_pos</td>
-<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">177.0</td>
-<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">142.5</td>
+<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">176.3</td>
+<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">136.0</td>
 <td class="gt_row gt_right" headers="min_days_between_multiple_episodes">28.0</td>
-<td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">49.0</td>
+<td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">48.8</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_flu_a_h3_pos</td>
@@ -25819,21 +25819,21 @@ The downloaded binary packages are in
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_hpiv_1or2_pos</td>
-<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">109.8</td>
-<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">80.5</td>
+<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">115.1</td>
+<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">91.0</td>
 <td class="gt_row gt_right" headers="min_days_between_multiple_episodes">28.0</td>
-<td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">35.3</td>
+<td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">35.0</td>
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_hpiv_3or4_pos</td>
-<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">211.3</td>
-<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">213.0</td>
+<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">208.7</td>
+<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">202.0</td>
 <td class="gt_row gt_right" headers="min_days_between_multiple_episodes">28.0</td>
-<td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">49.5</td>
+<td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">49.0</td>
 </tr>
 <tr class="even">
 <td class="gt_row gt_left" headers="illness">oa_rhinovirus_pos</td>
-<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">133.5</td>
+<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">133.9</td>
 <td class="gt_row gt_right" headers="median_days_between_multiple_episodes">105.0</td>
 <td class="gt_row gt_right" headers="min_days_between_multiple_episodes">28.0</td>
 <td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">36.0</td>
@@ -25854,10 +25854,10 @@ The downloaded binary packages are in
 </tr>
 <tr class="odd">
 <td class="gt_row gt_left" headers="illness">oa_sars_cov_2_pos</td>
-<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">238.8</td>
-<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">246.0</td>
-<td class="gt_row gt_right" headers="min_days_between_multiple_episodes">33.0</td>
-<td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">60.4</td>
+<td class="gt_row gt_right" headers="mean_days_between_multiple_episodes">238.7</td>
+<td class="gt_row gt_right" headers="median_days_between_multiple_episodes">245.0</td>
+<td class="gt_row gt_right" headers="min_days_between_multiple_episodes">28.0</td>
+<td class="gt_row gt_right" headers="tenth_perc_days_between_multiple_episodes">58.4</td>
 </tr>
 </tbody>
 </table>
@@ -28789,7 +28789,7 @@ The downloaded binary packages are in
 <!-- ### Original (14 days) -->
 <!-- ```{r} -->
 <!-- descriptive_report( -->
-<!--   all_illness_episodes_mapped_14, -->
+<!--   all_illness_episodes_mapped_before_correction_14, -->
 <!--   base_ids, -->
 <!--   "Original mapping" -->
 <!-- ) -->

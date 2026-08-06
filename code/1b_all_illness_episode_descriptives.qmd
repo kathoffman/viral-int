@@ -94,8 +94,8 @@ map_illnesses <- function(illness_episodes_mapped) {
 ```{r}
 base_ids <- read_rds(here::here(wd, "base_ids.rds"))
 
-all_illness_episodes_mapped_14 <-
-  read_rds(here::here(wd, "all_illness_episodes_mapped_14.rds")) |>
+all_illness_episodes_mapped_before_correction_14 <-
+  read_rds(here::here(wd, "all_illness_episodes_mapped_before_correction_14.rds")) |>
   map_illnesses()
 
 all_illness_episodes_mapped_21 <-
@@ -149,7 +149,7 @@ count_total_illnesses <- function(all_illness_episodes){
 ### Original (14 days)
 
 ```{r}
-all_illness_episodes_mapped_14 |> count_total_illnesses()
+all_illness_episodes_mapped_before_correction_14 |> count_total_illnesses()
 
 ```
 
@@ -216,7 +216,7 @@ count_each_illness <- function(all_illness_episodes){
 ### Original (14 days)
 
 ```{r}
-all_illness_episodes_mapped_14 |> count_each_illness()
+all_illness_episodes_mapped_before_correction_14 |> count_each_illness()
 
 ```
 
@@ -278,7 +278,7 @@ count_collapsed_illnesses <- function(all_illness_episodes){
 ### Original (14 days)
 
 ```{r}
-all_illness_episodes_mapped_14 |> count_collapsed_illnesses()
+all_illness_episodes_mapped_before_correction_14 |> count_collapsed_illnesses()
 
 ```
 
@@ -340,7 +340,7 @@ count_distinct_participant_illnesses <- function(all_illness_episodes){
 ### Original (14 days)
 
 ```{r}
-all_illness_episodes_mapped_14 |> count_distinct_participant_illnesses()
+all_illness_episodes_mapped_before_correction_14 |> count_distinct_participant_illnesses()
 
 ```
 
@@ -403,7 +403,7 @@ count_distinct_collapsed_participant_illnesses <- function(all_illness_episodes)
 ### Original (14 days)
 
 ```{r}
-all_illness_episodes_mapped_14 |> count_distinct_collapsed_participant_illnesses()
+all_illness_episodes_mapped_before_correction_14 |> count_distinct_collapsed_participant_illnesses()
 
 ```
 
@@ -469,7 +469,7 @@ illness_episode_numbers <- function(all_illness_episodes){
 ### Original (14 days)
 
 ```{r}
-all_illness_episodes_mapped_14 |> illness_episode_numbers()
+all_illness_episodes_mapped_before_correction_14 |> illness_episode_numbers()
 
 ```
 
@@ -561,7 +561,7 @@ days_dist(all_illness_episodes) |>
 ### Original (14 days)
 
 ```{r}
-all_illness_episodes_mapped_14 |> days_dist_tbl()
+all_illness_episodes_mapped_before_correction_14 |> days_dist_tbl()
 
 ```
 
@@ -718,7 +718,7 @@ all_illness_episodes_mapped_corrected_asyx_14 |> days_dist_tbl()
 
 <!-- ```{r} -->
 <!-- descriptive_report( -->
-<!--   all_illness_episodes_mapped_14, -->
+<!--   all_illness_episodes_mapped_before_correction_14, -->
 <!--   base_ids, -->
 <!--   "Original mapping" -->
 <!-- ) -->

@@ -31,6 +31,7 @@ pacman::p_load(tidyverse,
                # tidylog,
                sas7bdat, # Log transformations and SAS file support
                gt,
+               patchwork,
                gtsummary, # Used for summarizing data and creating tables
                furrr,  
                glmnet,
@@ -58,7 +59,7 @@ out_dir <- "output"
 ```
 
 ```{r}
-results_14 <- read_rds(here::here(out_dir, "results_14.rds"))
+# results_before_correction_14 <- read_rds(here::here(out_dir, "results_before_correction_14.rds"))
 results_21 <-  read_rds(here::here(out_dir, "results_21.rds"))
 results_28 <-  read_rds(here::here(out_dir, "results_28.rds"))
 results_collapsed_14 <-  read_rds(here::here(out_dir, "results_collapsed_14.rds"))
@@ -177,21 +178,186 @@ coef_gt_tbl <- function(coef_df) {
 
 ::: {.panel-tabset}
 
-### Original (14 days)
+### Original (14 days) NO CORRECTION
 
-```{r}
-results_14$first_infection |>
+```{r eval=F}
+results_before_correction_14$first_infection |>
   make_coef_df() |>
   coef_gt_tbl()
 ```
+
+## Make colored table for primary analysis only
+
+
+## Make colored table for any analysis...
+
+```{r}
+hr_colours <- c("#053061", "#2166AC", "#4393C3", "#92C5DE", "#D1E5F0",
+                "#FFFFFF", "#FDDBC7", "#F4A582", "#D6604D", "#B2182B", "#67001F")
+hr_values  <- c(0, 0.25, 0.5, 0.67, 0.83, 1, 1.2, 1.5, 2, 2.75, 4)
+
+hr_pal <- scales::gradient_n_pal(
+  colours = hr_colours,
+  values  = scales::rescale(hr_values, from = c(0, 4))
+)
+
+hr_fn <- function(x) {
+  hr_pal(scales::rescale(scales::squish(x, c(0, 4)), from = c(0, 4)))
+}
+
+is_ne <- function(x) grepl("^0\\.00 \\(0\\.00, 0\\.00\\)$", x)
+
+pathogen_order <- c("RSV", "SC2", "FLU", "ADV", "EV", "RV", "HCOV", "HMPV", "HPIV")
+
+window_labels <- c("7" = "1\u20137", "14" = "8\u201314", "30" = "15\u201330",
+                   "60" = "31\u201360", "90" = "61\u201390", "180" = "91\u2013180")
+
+age_order <- c("< 5 yr", "5-12 yr", "13-17 yr", "18-49 yr")
+
+make_hr_table <- function(results,
+                          title,
+                          subtitle = NULL,
+                          alpha = 0.05,
+                          footnote = paste(
+                            "Cell shading reflects the hazard ratio: navy below 1, white at 1,",
+                            "red above 1, clamped at 4. Bold cells indicate p <", alpha,
+                            "; italicised cells were not estimable (no events in the window)."
+                          )) {
+
+  coefs <-
+    results |>
+    make_coef_df() |>
+    filter(str_detect(term, "primary_within")) |>
+    mutate(
+      outcome  = fct_relevel(outcome, pathogen_order),
+      exposure = fct_relevel(factor(toupper(exposure_type)), pathogen_order),
+      values   = sprintf("%.2f (%.2f, %.2f)", hazard_ratio, conf.low, conf.high)
+    )
+
+  vals_wide <-
+    coefs |>
+    pivot_wider(
+      id_cols     = c(outcome, exposure),
+      names_from  = days,
+      values_from = values,
+      names_glue  = "days_{days}"
+    ) |>
+    arrange(outcome, exposure)
+
+  pvals_wide <-
+    coefs |>
+    pivot_wider(
+      id_cols     = c(outcome, exposure),
+      names_from  = days,
+      values_from = p.value,
+      names_glue  = "p_days_{days}"
+    )
+
+  days_present <- sort(unique(coefs$days))
+  est_cols     <- paste0("days_", days_present)
+
+  tbl_dat <-
+    vals_wide |>
+    left_join(pvals_wide, by = c("outcome", "exposure")) |>
+    mutate(across(
+      all_of(est_cols),
+      ~ as.numeric(sub(" .*", "", .x)),
+      .names = "hr_{.col}"
+    )) |>
+    relocate(starts_with(c("hr_", "p_")), .after = last_col())
+
+  gt_tbl <-
+    tbl_dat |>
+    gt(groupname_col = "outcome", rowname_col = "exposure") |>
+    cols_label(.list = setNames(
+      as.list(unname(window_labels[as.character(days_present)])),
+      est_cols
+    )) |>
+    tab_spanner(label = "Exposure window (days)", columns = all_of(est_cols)) |>
+    tab_stubhead(label = "Exposure")
+
+  for (cc in est_cols) {
+    gt_tbl <- gt_tbl |>
+      data_color(
+        columns        = paste0("hr_", cc),
+        target_columns = all_of(cc),
+        fn             = hr_fn,
+        autocolor_text = TRUE
+      )
+  }
+
+  for (cc in est_cols) {
+    ne_rows <- which(is_ne(tbl_dat[[cc]]))
+    if (length(ne_rows)) {
+      gt_tbl <- gt_tbl |>
+        tab_style(
+          style     = cell_text(style = "italic"),
+          locations = cells_body(columns = all_of(cc), rows = ne_rows)
+        )
+    }
+  }
+
+  for (cc in est_cols) {
+    sig_rows <- which(
+      tbl_dat[[paste0("p_", cc)]] < alpha & !is_ne(tbl_dat[[cc]])
+    )
+    if (length(sig_rows)) {
+      gt_tbl <- gt_tbl |>
+        tab_style(
+          style     = cell_text(weight = "bold"),
+          locations = cells_body(columns = all_of(cc), rows = sig_rows)
+        )
+    }
+  }
+
+  gt_tbl |>
+    cols_hide(columns = starts_with(c("hr_", "p_"))) |>
+    cols_align(align = "center", columns = all_of(est_cols)) |>
+    text_transform(
+      locations = cells_row_groups(),
+      fn = \(x) paste0("Outcome: Incident ", x)
+    ) |>
+    tab_header(
+      title    = md(paste0("**", title, "**")),
+      subtitle = if (!is.null(subtitle)) md(subtitle) else NULL
+    ) |>
+    tab_footnote(footnote = footnote) |>
+    tab_options(
+      table.font.size            = px(10),
+      data_row.padding           = px(2),
+      row_group.font.weight      = "bold",
+      row_group.background.color = "#F7F7F7",
+      column_labels.font.weight  = "bold",
+      table.border.top.style     = "hidden"
+    )
+}
+```
+
+```{r}
+tbl_primary_a <- make_hr_table(
+  results_corrected_14$first_infection,
+  title = "Primary analysis: symptomatic infections only"
+)
+
+tbl_primary_b <- make_hr_table(
+  results_corrected_asyx_14$first_infection,
+  title = "Primary analysis: asymptomatic infections included for SC2, RSV, and FLU"
+)
+
+gtsave(tbl_primary_a, here::here("output/tbl_primary_a.png"), expand = 10, vwidth = 1400)
+gtsave(tbl_primary_b, here::here("output/tbl_primary_b.png"), expand = 10, vwidth = 1400)
+
+```
+
 
 ### 21 days
 
 
 ```{r}
-results_21$first_infection |>
-  make_coef_df() |>
-  coef_gt_tbl()
+tbl_primary_a <- make_hr_table(
+  results_21$first_infection,
+  title = "Sensitivity analysis: 21 day case-free illness episode definition"
+)
 ```
 
 
@@ -199,79 +365,91 @@ results_21$first_infection |>
 
 
 ```{r}
-results_28$first_infection |>
-  make_coef_df() |>
-  coef_gt_tbl()
+tbl_primary_a <- make_hr_table(
+  results_28$first_infection,
+  title = "Sensitivity analysis: 28 day case-free illness episode definition"
+)
 ```
 
-### Collapsed, 14 days
+<!-- ### Collapsed, 14 days -->
 
-```{r}
-results_collapsed_14$first_infection |>
-  make_coef_df() |>
-  coef_gt_tbl()
-```
+<!-- ```{r eval=F} -->
+<!-- results_collapsed_14$first_infection |> -->
+<!--   make_coef_df() |> -->
+<!--   coef_gt_tbl() -->
+<!-- ``` -->
 
-### Collapsed, 28 days
+<!-- ### Collapsed, 28 days -->
 
-```{r}
-results_collapsed_28$first_infection |>
-  make_coef_df() |>
-  coef_gt_tbl()
-```
+<!-- ```{r eval=F} -->
+<!-- results_collapsed_28$first_infection |> -->
+<!--   make_coef_df() |> -->
+<!--   coef_gt_tbl() -->
+<!-- ``` -->
 
+<!-- ### Asymptomatics included, 14 days -->
 
-### Asymptomatics included, 14 days
+<!-- ```{r} -->
+<!-- results_asyx_14$first_infection |> -->
+<!--   make_coef_df() |> -->
+<!--   coef_gt_tbl() -->
+<!-- ``` -->
 
-```{r}
-results_asyx_14$first_infection |>
-  make_coef_df() |>
-  coef_gt_tbl()
-```
+<!-- ### Oversampling corrected, 14 days -->
 
-### Oversampling corrected, 14 days
+<!-- ```{r} -->
+<!-- results_corrected_14$first_infection |> -->
+<!--   make_coef_df() |> -->
+<!--   coef_gt_tbl() -->
+<!-- ``` -->
 
-```{r}
-results_corrected_14$first_infection |>
-  make_coef_df() |>
-  coef_gt_tbl()
-```
+<!-- ### Oversampling corrected, asex_ 14 days -->
 
-### Oversampling corrected, asex_ 14 days
-
-```{r}
-results_corrected_asyx_14$first_infection |>
-  make_coef_df() |>
-  coef_gt_tbl()
-```
+<!-- ```{r} -->
+<!-- results_corrected_asyx_14$first_infection |> -->
+<!--   make_coef_df() |> -->
+<!--   coef_gt_tbl() -->
+<!-- ``` -->
 
 :::
 
 # Make outcome and exposure labels for plotting
 
-```{r fig.height = 8}
-coef_df_holdin <- make_coef_df(results_14$first_infection)
+```{r fig.height = 8 }
+coef_df_holdin <- make_coef_df(results_corrected_14$first_infection)
+# 
+# exposure_labels <-
+#   data.frame(
+#     exposure_type = unique(coef_df_holdin$exposure_type)
+#   ) |>
+#   mutate(exposure_label = case_when(
+#     exposure_type == "rv" ~ "Rhinovirus",
+#     exposure_type == "sc2" ~ "SARS-CoV-2",
+#     exposure_type == "hmpv" ~ "H. Metapneumovirus",
+#     exposure_type == "ev" ~ "Enterovirus",
+#     exposure_type == "flu" ~ "Influenza",
+#     exposure_type == "hpiv" ~ "H. Parainfluenza",
+#     exposure_type == "adv" ~ "Adenovirus",
+#     exposure_type == "rsv" ~ "RSV",
+#     exposure_type == "hcov" ~ "H. Coronavirus",
+#     TRUE ~ exposure_type
+#   )) |>
+#   mutate(exposure_label = fct_relevel(exposure_label,
+#                                     "RSV", "SARS-CoV-2", "Influenza",
+#                                      "Adenovirus", "Enterovirus", "Rhinovirus",
+#                                      "H. Coronavirus", "H. Metapneumovirus", "H. Parainfluenza"    ))
+
 
 exposure_labels <-
   data.frame(
     exposure_type = unique(coef_df_holdin$exposure_type)
   ) |>
-  mutate(exposure_label = case_when(
-    exposure_type == "rv" ~ "Rhinovirus",
-    exposure_type == "sc2" ~ "SARS-CoV-2",
-    exposure_type == "hmpv" ~ "H. Metapneumovirus",
-    exposure_type == "ev" ~ "Enterovirus",
-    exposure_type == "flu" ~ "Influenza",
-    exposure_type == "hpiv" ~ "H. Parainfluenza",
-    exposure_type == "adv" ~ "Adenovirus",
-    exposure_type == "rsv" ~ "RSV",
-    exposure_type == "hcov" ~ "H. Coronavirus",
-    TRUE ~ exposure_type
-  )) |>
+  mutate(exposure_label =  toupper(exposure_type)
+  ) |>
   mutate(exposure_label = fct_relevel(exposure_label,
-                                    "RSV", "SARS-CoV-2", "Influenza",
-                                     "Adenovirus", "Enterovirus", "Rhinovirus",
-                                     "H. Coronavirus", "H. Metapneumovirus", "H. Parainfluenza"    ))
+                                    "RSV", "SC2", "FLU",
+                                     "ADV", "EV", "RV",
+                                     "HCOV", "HMPV", "HPIV"    ))
 
 outcome_labels <-
   exposure_labels |>
@@ -280,11 +458,15 @@ outcome_labels <-
   filter(outcome != "BASELINE COVARIATES") |>
   select(outcome, outcome_label
          ) |>
+  # mutate(outcome_label = fct_relevel(outcome_label,
+  #                                    "RSV", "SARS-CoV-2", "Influenza",
+  #                                    "Adenovirus", "Enterovirus", "Rhinovirus",
+  #                                    "H. Coronavirus", "H. Metapneumovirus", "H. Parainfluenza"
+  #                                    ))
   mutate(outcome_label = fct_relevel(outcome_label,
-                                     "RSV", "SARS-CoV-2", "Influenza",
-                                     "Adenovirus", "Enterovirus", "Rhinovirus",
-                                     "H. Coronavirus", "H. Metapneumovirus", "H. Parainfluenza"
-                                     ))
+                                    "RSV", "SC2", "FLU",
+                                     "ADV", "EV", "RV",
+                                     "HCOV", "HMPV", "HPIV"    ))
 
 levels_outcome <- levels(outcome_labels$outcome_label)
 
@@ -353,10 +535,29 @@ make_heatmap_df <-  function(results){
   left_join(outcome_labels) |>
 mutate(
   outcome_label = factor(
-    paste0(outcome_label, "\n(n=", n_events, ")"),
-    levels = paste0(levels_outcome, "\n(n=", n_events[match(levels_outcome, outcome_label)], ")")
+    paste0(outcome_label, " (N=", n_events, ")"),
+    levels = paste0(levels_outcome, " (N=", n_events[match(levels_outcome, outcome_label)], ")")
   )
-)
+) |>
+     mutate(
+    non_estimable = abs(estimate) > 10 | std.error > 10 |
+                    conf.high < 0.01 | conf.low > 100,
+    is_sig = !non_estimable & p.value < 0.05
+  )
+}
+
+# create custom scale_fill to match the colors from the gt tables
+scale_fill_hr <- function(name = "Hazard\nratio") {
+  scale_fill_gradientn(
+    colours  = hr_colours,
+    values   = scales::rescale(hr_values, from = c(0, 4)),
+    limits   = c(0, 4),
+    breaks   = c(0, 1, 2, 3, 4),
+    labels   = c("0", "1", "2", "3", "4"),
+    oob      = scales::squish,
+    na.value = "grey90",
+    name     = name
+  )
 }
 
 
@@ -370,50 +571,24 @@ make_heatmap <- function(heat_df){
       fill = hazard_ratio
     )
   ) +
-   # geom_tile(color = "white", linewidth = 0.4) +
-  # geom_text(
-  #   data = ~ dplyr::filter(.x, p.value < 0.05 & p.value > 0),
-  #   aes(label = "*"),
-  #   color = "black",
-  #   fontface = "bold",
-  #   size = 6
-  # ) +
         geom_tile(color = "white", linewidth = 0.4) +
+      geom_point(
+      data = ~ dplyr::filter(.x, is_sig),
+      shape = 21, fill = "white", color = "black",
+      stroke = 0.4, size = 1.5
+    ) +
     geom_point(
-  data = ~ dplyr::filter(.x, p.value < 0.05 & p.value > 0),
-  shape = 21,
-  fill = "white",
-  color = "black",
-  stroke = 0.4,
-  size = 2.5
-) +
-# geom_tile(
-#   data = ~ dplyr::filter(.x, p.value < 0.05 & p.value > 0),
-#   fill = NA,
-#   color = "black",
-#   linewidth = 1
-# ) +
-  facet_wrap(~ outcome_label, nrow = 3) +
-  scale_fill_gradientn(
-    colours = c(
-      "#2166AC", # 0
-      # "#67A9CF",
-      # "#D1E5F0",
-      "white", # 1
-      "#FDDBC7", # 2
-      "#EF8A62", # 3
-      "#B2182B", # 4
-      "#7F0000" # 5
-    ),
-    values = scales::rescale(c(
-   0:5
-    )),
-    limits = c(0, 5),
-    breaks = 0:5,
-    name = "Hazard ratio"
-  ) +
+      data = ~ dplyr::filter(.x, non_estimable),
+       shape = 4,
+  color = "#7393b3",
+  stroke = 0.6,
+  size = 1.2
+    ) +
+  facet_wrap(~ outcome_label, nrow = 3, scales="free") +
+  scale_fill_hr() +
   labs(
-    x = "Exposure window (days)",
+    # x = "Exposure window (days)",
+    x = NULL,
     y = NULL
   ) +
   theme_minimal(base_size = 11) +
@@ -423,10 +598,14 @@ make_heatmap <- function(heat_df){
 
     axis.text.x = element_text(
       angle = 45,
-      hjust = 1
+      hjust = 1,
+      size = 9
     ),
+    
+    # axis.text.y = element_text("bold"),
 
-    axis.text.y = element_text(face = "bold"),
+    axis.text.y = element_text(#face = "bold",
+                               size=8),
 
     strip.text = element_text(
       face = "bold",
@@ -435,31 +614,166 @@ make_heatmap <- function(heat_df){
     strip.background = element_blank(),
 
     legend.title = element_text(face = "bold"),
-    legend.position = "right"
-  )
+    legend.position = "right",
+    plot.title = element_text(hjust = 0.5) # Centers the title
+  ) 
 }
 
 ```
 
+## Paneled heatmap function
+
+```{r}
+make_paneled_heatmap <- function(results_a,
+                                 results_b,
+                                 title_a = NULL,
+                                 subtitle_a = NULL,
+                                 title_b = NULL,
+                                 subtitle_b = NULL,
+                                 plot_title = NULL,
+                                 plot_subtitle = NULL,
+                                 caption = NULL,
+                                 ncol = 1) {
+
+  panel_a <-
+    results_a |>
+    make_heatmap_df() |>
+    make_heatmap() +
+    labs(title = title_a, subtitle = subtitle_a)
+
+  panel_b <-
+    results_b |>
+    make_heatmap_df() |>
+    make_heatmap() +
+    labs(title = title_b, subtitle = subtitle_b)
+  
+  panel_theme <- theme(
+    plot.title = element_text(face = "bold", size = 11, hjust = .5),
+    plot.subtitle = element_text(size = 10, colour = "grey30", hjust = .5),
+    plot.title.position = "plot",
+    plot.tag = element_text(face = "bold", size = 14),
+    plot.tag.position = c(0, 1)
+  )
+
+  (panel_a + panel_theme) / (panel_b + panel_theme) +
+    patchwork::plot_layout(ncol = ncol, guides = "collect") +
+    patchwork::plot_annotation(
+      title = plot_title,
+      subtitle = plot_subtitle,
+      caption = caption,
+      tag_levels = "A",
+      theme = theme(
+       # plot.title = element_text(face = "bold", size = 12, hjust=.1),
+      #  plot.subtitle = element_text(size = 10, colour = "grey30", hjust=.1),
+        plot.caption = element_text(size = 8, colour = "grey40", hjust=.5),
+        plot.title.position = "plot",
+        plot.margin = margin(10, 10, 10, 10)
+      )
+    ) &
+    theme(legend.position = "right")
+}
+```
+
+
+## Combined heatmaps
+
+### Figure 4 - primary analysis
+
+```{r fig.height=10}
+fig4 <-
+  make_paneled_heatmap(
+    results_a    = results_corrected_14$first_infection,
+    results_b    = results_corrected_asyx_14$first_infection,
+    title_a      = "Symptomatic illnesses only",
+    # subtitle_a   = "Time-varying Cox models, adjusted for age and household size",
+    title_b      = "Asymptomatic SC2, FLU, and RSV illnesses included",
+    # subtitle_b   = "Applies to SC2, FLU, and RSV exposures and outcomes",
+    # plot_title   = "Pathogen-specific hazard ratios by exposure window",
+    caption      = "White circles denote a confidence interval excluding 1. Blue X marks denote complete separation of outcome and exposure data."
+  )
+
+fig4
+
+ggsave(
+  here::here("output/fig_heatmap_panels.png"),
+  fig4,
+  # device = cairo_pdf,
+   width  = 8,
+  height = 12,
+)
+```
+
+### sensitivity analysis - case free days at 21 / 28
+
+```{r fig.height=10}
+fig_sens <-
+  make_paneled_heatmap(
+    results_a    = results_21$first_infection,
+    results_b    = results_28$first_infection,
+    title_a      = "Sensitivity analysis: 21 case free days",
+     subtitle_a   = "Symptomatic infections only",
+    title_b      = "Sensitivity analysis: 28 case free days",
+    subtitle_b   = "Symptomatic infections only",
+    # plot_title   = "Pathogen-specific hazard ratios by exposure window",
+    caption      = "White circles denote a confidence interval excluding 1. Blue X marks denote complete separation of outcome and exposure data."
+  )
+
+fig_sens
+
+ggsave(
+  here::here("output/fig_heatmap_panels_sens_case_free_days.png"),
+  fig_sens,
+  # device = cairo_pdf,
+   width  = 7,
+  height = 10,
+)
+```
+
+
+### sensitivity analysis - washout interval of 180 days
+
+```{r fig.height=10}
+fig_sens_washout <-
+  make_paneled_heatmap(
+    results_a    = results_corrected_14$first_infection_washout_180,
+    results_b    = results_corrected_asyx_14$first_infection_washout_180,
+    title_a      = "Sensitivity analysis: 180 day washout period",
+    subtitle_a   = "Symptomatic illnesses only",
+    title_b      = "Sensitivity analysis: 180 day washout period",
+   subtitle_b   = "Asymptomatic SC2, FLU, and RSV illnesses included",
+    # plot_title   = "Pathogen-specific hazard ratios by exposure window",
+    caption      = "White circles denote a confidence interval excluding 1. Blue X marks denote complete separation of outcome and exposure data."
+  )
+
+fig_sens_washout
+
+ggsave(
+  here::here("output/fig_heatmap_panels_sens_washout.png"),
+  fig_sens_washout,
+  # device = cairo_pdf,
+   width  = 7,
+  height = 10,
+)
+```
 
 ## Heatmap
 
 ::: {.panel-tabset}
 
-### Original (14 days)
+### Original (14 days) NO CORRECTION
 
-```{r}
+```{r eval=F}
 #| fig-width: 7
 #| fig-height: 6
 
-results_14$first_infection |>
+results_before_correction_14$first_infection |>
   make_heatmap_df() |>
   make_heatmap()
 ```
 
-### 21 days
+### 21 days with correction
 
-```{r}
+```{r eval=F}
 #| fig-width: 7
 #| fig-height: 6
 
@@ -468,9 +782,9 @@ results_21$first_infection |>
   make_heatmap()
 ```
 
-### 28 days
+### 28 days with correction
 
-```{r}
+```{r eval=F}
 #| fig-width: 7
 #| fig-height: 6
 
@@ -479,9 +793,9 @@ results_28$first_infection |>
   make_heatmap()
 ```
 
-### Collapsed, 14 days
+### Collapsed, 14 days (no correction, yet)
 
-```{r}
+```{r eval=F}
 #| fig-width: 7
 #| fig-height: 6
 
@@ -490,9 +804,9 @@ results_collapsed_14$first_infection |>
   make_heatmap()
 ```
 
-### Collapsed, 28 days
+### Collapsed, 28 days (no correction, yet)
 
-```{r}
+```{r eval=F}
 #| fig-width: 7
 #| fig-height: 6
 
@@ -502,9 +816,9 @@ results_collapsed_28$first_infection |>
 ```
 
 
-### Asymptomatics included, 14 days
+### Asymptomatics included, 14 days NO CORRECTION
 
-```{r}
+```{r eval=F}
 #| fig-width: 7
 #| fig-height: 6
 
@@ -513,9 +827,9 @@ results_asyx_14$first_infection |>
   make_heatmap()
 ```
 
-### Oversampling corrected, 14 days
+### Oversampling correcteD
 
-```{r}
+```{r eval=F}
 #| fig-width: 7
 #| fig-height: 6
 
@@ -524,9 +838,9 @@ results_corrected_14$first_infection |>
   make_heatmap()
 ```
 
-### Oversampling corrected, asyx included, 14 days
+### Oversampling corrected, asyx included
 
-```{r}
+```{r eval=F}
 #| fig-width: 7
 #| fig-height: 6
 
@@ -536,13 +850,13 @@ results_corrected_asyx_14$first_infection |>
 ```
 
 
-### Original (14 days) with 180 day washout
+### Original (14 days) NO CORRECTION with 180 day washout
 
-```{r}
+```{r eval=F}
 #| fig-width: 7
 #| fig-height: 6
 
-results_14$first_infection_washout_180 |>
+results_before_correction_14$first_infection_washout_180 |>
   make_heatmap_df() |>
   make_heatmap()
 ```
@@ -550,7 +864,7 @@ results_14$first_infection_washout_180 |>
 
 ### Oversampling corrected, 14 days, with 180 day washout
 
-```{r}
+```{r eval=F}
 #| fig-width: 7
 #| fig-height: 6
 
@@ -561,11 +875,11 @@ results_corrected_14$first_infection_washout_180 |>
 
 ### Oversampling corrected, 14 days, asyx included, with 180 day washout
 
-```{r}
+```{r eval=F}
 #| fig-width: 7
 #| fig-height: 6
 
-results_corrected_14$first_infection_washout_180 |>
+results_corrected_asyx_14$first_infection_washout_180 |>
   make_heatmap_df() |>
   make_heatmap()
 ```
