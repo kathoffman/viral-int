@@ -75,6 +75,7 @@ porsec_28  <- read_rds(here::here(wd, "porsec_28.rds"))
 porsec_collapsed_14 <- read_rds(here::here(wd, "porsec_collapsed_14.rds"))
 porsec_collapsed_28 <- read_rds(here::here(wd, "porsec_collapsed_28.rds"))
 porsec_asyx_14 <- read_rds(here::here(wd, "porsec_asyx_14.rds"))
+
 porsec_corrected_14 <- read_rds(here::here(wd, "porsec_corrected_14.rds"))
 porsec_corrected_asyx_14 <- read_rds(here::here(wd, "porsec_corrected_asyx_14.rds"))
 
@@ -659,7 +660,7 @@ results_tv_cox_first_infection_age_strat <-
   purrr::set_names() |>
   purrr::map(
     \(p) run_tv_model_first_infection_age_strat(
-      primary_one_row_secondary_each_col = porsec_corrected_14,
+      primary_one_row_secondary_each_col = porsec_before_correction_14,
       outcome_pathogen = p,
       washout_180 = FALSE
     ),
@@ -681,7 +682,7 @@ results_tv_cox_first_infection_age_strat_asyx <-
   purrr::set_names() |>
   purrr::map(
     \(p) run_tv_model_first_infection_age_strat(
-      primary_one_row_secondary_each_col = porsec_corrected_asyx_14,
+      primary_one_row_secondary_each_col = porsec_asyx_14,
       outcome_pathogen = p,
       washout_180 = FALSE
     ),
@@ -1185,3 +1186,8 @@ saveRDS(results_corrected_14, here::here(out_dir, "results_corrected_14.rds"))
 results_corrected_asyx_14 <- run_all_tv_models(porsec_corrected_asyx_14)
 saveRDS(results_corrected_asyx_14, here::here(out_dir, "results_corrected_asyx_14.rds"))
 ```
+
+```{r}
+
+```
+

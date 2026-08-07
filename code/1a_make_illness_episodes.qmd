@@ -348,3 +348,68 @@ write_rds(all_illness_episodes_mapped_corrected_asyx_14,
 
 ```
 
+## Repeat this for ALL the corrected datasets
+
+```{r}
+library(purrr)
+library(furrr)
+
+drop_ids_list <- read_rds(here::here("data/derived/drop_ids_list.rds"))
+
+run_one_match <- function(i,
+                          drop_ids_list,
+                          dat_swab_minimum,
+                          ptid_illness_grid,
+                          ptid_illness_asyx_grid,
+                          case_free_days = 14) {
+  
+  # Rebuild the two corrected datasets for this match
+  corrected <- dat_swab_minimum |>
+    filter(!(swab_id %in% drop_ids_list[[i]]))
+  
+  oa_sx_corrected <- corrected |>
+    filter(oa_elig_sx == 1 | oa_elig_presx == 1)
+  
+  # Chunk 1: OA SX only
+  ep_oa <- future_map2_dfr(
+    ptid_illness_grid$ptid_i,
+    ptid_illness_grid$illness_j,
+    ~ get_illness_episode(.x, .y, oa_sx_corrected, case_free_days = case_free_days)
+  )
+  
+  # Chunk 2: full corrected, then recombine with chunk 1
+  ep_asyx_tmp <- future_map2_dfr(
+    ptid_illness_asyx_grid$ptid_i,
+    ptid_illness_asyx_grid$illness_j,
+    ~ get_illness_episode(.x, .y, corrected, case_free_days = case_free_days)
+  )
+  
+  ep_asyx <- ep_oa |>
+    filter(!str_detect(illness, "sars|flu|rsv")) |>
+    full_join(ep_asyx_tmp)
+  
+  list(oa = ep_oa, asyx = ep_asyx)
+}
+```
+## Save each dat corrected list
+
+```{r eval=F}
+dir.create(here::here("data/derived/illness_episodes_corrected"), showWarnings = FALSE)
+
+dat_swab_minimum <-
+  dat_swab_minimum |>
+  distinct(ptid, swab_dt, .keep_all = T) |>
+  mutate(swab_id = 1:n())
+
+walk(seq_along(drop_ids_list), \(i) {
+  res <- run_one_match(
+    i, drop_ids_list, dat_swab_minimum,
+    ptid_illness_grid, ptid_illness_asyx_grid,
+    case_free_days = 14
+  )
+  saveRDS(res, file.path(here::here("data/derived/illness_episodes_corrected"), sprintf("match_%03d.rds", i)))
+  message("Done ", i, " of ", length(drop_ids_list))
+})
+```
+
+

@@ -215,7 +215,7 @@ Run function and do minimal data cleaning to the secondary infection dataframe.
 # Add additional summary information to the secondary infections
 get_all_secondary_infections <- function(all_illness_episodes){
   
-    all_secondary_infections_tmp <- future_map2_dfr(all_illness_episodes$ptid,
+    all_secondary_infections_tmp <- map2_dfr(all_illness_episodes$ptid,
                                                 all_illness_episodes$any_episode_n,
                                                 ~extract_secondary_infections(all_illness_episodes,
                                                                               .x, .y)) 
@@ -447,6 +447,115 @@ saveRDS(porsec_asyx_14, here::here(wd, "porsec_asyx_14.rds"))
 ```{r}
 saveRDS(porsec_corrected_14, here::here(wd, "porsec_corrected_14.rds"))
 saveRDS(porsec_corrected_asyx_14, here::here(wd, "porsec_corrected_asyx_14.rds"))
+```
+
+### Get porsec for **all** the corrected swabs
+
+```{r}
+dir.create(here::here("data/derived/matched_porsec"), showWarnings = FALSE)
+
+in_dir  <- here::here("data/derived/illness_episodes_corrected")
+out_dir <- here::here("data/derived/matched_porsec")
+
+porsec_pipeline <- function(episodes) {
+  episodes |>
+    map_illnesses() |>
+    get_all_secondary_infections() |>
+    make_primary_one_row_secondary_each_col()
+}
+
+match_files <- list.files(in_dir, pattern = "^match_\\d+\\.rds$", full.names = TRUE)
+
+episode_nrows <- map_dfr(match_files, \(f) {
+  res <- readRDS(f)
+  tibble(
+    match = str_extract(basename(f), "\\d+"),
+    oa    = nrow(res$oa),
+    asyx  = nrow(res$asyx)
+  )
+})
+
+episode_nrows
+
+plan(multisession, workers = 6)
+
+walk(match_files, \(f) {
+  
+  idx <- str_extract(basename(f), "\\d+")
+  res <- readRDS(f)
+  
+  # asyx branch: from the full corrected dataset
+  saveRDS(
+    porsec_pipeline(res$asyx),
+    file.path(out_dir, sprintf("porsec_asyx_%s.rds", idx))
+  )
+  
+  # oa sx branch
+  saveRDS(
+    porsec_pipeline(res$oa),
+    file.path(out_dir, sprintf("porsec_%s.rds", idx))
+  )
+  
+  rm(res)
+  message("Done ", idx, " of ", length(match_files))
+})
+
+
+# Keep only matches missing at least one of their two outputs
+todo <- keep(match_files, \(f) {
+  idx <- str_extract(basename(f), "\\d+")
+  !file.exists(file.path(out_dir, sprintf("porsec_asyx_%s.rds", idx))) ||
+  !file.exists(file.path(out_dir, sprintf("porsec_%s.rds", idx)))
+})
+
+message(length(todo), " of ", length(match_files), " matches remaining")
+
+library(progressr)
+
+handlers(handler_progress(
+  format = ":bar :percent | :elapsed elapsed | eta :eta",
+  width = 70
+))
+
+with_progress({
+  p <- progressor(along = todo)
+  
+  future_walk(todo, \(f) {
+    idx <- str_extract(basename(f), "\\d+")
+    res <- readRDS(f)
+    
+    f_asyx <- file.path(out_dir, sprintf("porsec_asyx_%s.rds", idx))
+    if (!file.exists(f_asyx)) saveRDS(porsec_pipeline(res$asyx), f_asyx)
+    
+    f_oa <- file.path(out_dir, sprintf("porsec_%s.rds", idx))
+    if (!file.exists(f_oa)) saveRDS(porsec_pipeline(res$oa), f_oa)
+    
+    p()
+  })
+})
+
+```
+
+```{r}
+library(progressr)
+
+handlers(global = TRUE)      # once per session
+handlers("cli")              # or "txtprogressbar", or "progress"
+
+with_progress({
+  p <- progressor(steps = length(drop_ids_list))
+  
+  walk(seq_along(drop_ids_list), \(i) {
+    res <- run_one_match(
+      i, drop_ids_list, dat_swab_minimum,
+      ptid_illness_grid, ptid_illness_asyx_grid,
+      case_free_days = 14
+    )
+    saveRDS(res, file.path(here::here("data/derived/illness_episodes_corrected"),
+                           sprintf("match_%03d.rds", i)))
+    p(sprintf("match %03d", i))
+  })
+})
 ```
 
 

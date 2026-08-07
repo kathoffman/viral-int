@@ -59,7 +59,7 @@ out_dir <- "output"
 ```
 
 ```{r}
-# results_before_correction_14 <- read_rds(here::here(out_dir, "results_before_correction_14.rds"))
+results_before_correction_14 <- read_rds(here::here(out_dir, "results_before_correction_14.rds"))
 results_21 <-  read_rds(here::here(out_dir, "results_21.rds"))
 results_28 <-  read_rds(here::here(out_dir, "results_28.rds"))
 results_collapsed_14 <-  read_rds(here::here(out_dir, "results_collapsed_14.rds"))
@@ -207,7 +207,7 @@ hr_fn <- function(x) {
 
 is_ne <- function(x) grepl("^0\\.00 \\(0\\.00, 0\\.00\\)$", x)
 
-pathogen_order <- c("RSV", "SC2", "FLU", "ADV", "EV", "RV", "HCOV", "HMPV", "HPIV")
+pathogen_order <- c("SC2", "RSV", "FLU", "ADV", "EV", "RV", "HCOV", "HMPV", "HPIV")
 
 window_labels <- c("7" = "1\u20137", "14" = "8\u201314", "30" = "15\u201330",
                    "60" = "31\u201360", "90" = "61\u201390", "180" = "91\u2013180")
@@ -230,7 +230,10 @@ make_hr_table <- function(results,
     filter(str_detect(term, "primary_within")) |>
     mutate(
       outcome  = fct_relevel(outcome, pathogen_order),
-      exposure = fct_relevel(factor(toupper(exposure_type)), pathogen_order),
+      exposure = fct_recode(
+        fct_relevel(factor(toupper(exposure_type)), pathogen_order),
+        "SC2*" = "SC2"
+      ),
       values   = sprintf("%.2f (%.2f, %.2f)", hazard_ratio, conf.low, conf.high)
     )
 
@@ -321,7 +324,11 @@ make_hr_table <- function(results,
       title    = md(paste0("**", title, "**")),
       subtitle = if (!is.null(subtitle)) md(subtitle) else NULL
     ) |>
-    tab_footnote(footnote = footnote) |>
+     tab_footnote(footnote = footnote) |>
+    tab_footnote(footnote = paste(
+      "*Post-infection SARS-CoV-2 was sampled at a higher rate than",
+      "other pathogens due to study protocol."
+    )) |>
     tab_options(
       table.font.size            = px(10),
       data_row.padding           = px(2),
@@ -344,8 +351,8 @@ tbl_primary_b <- make_hr_table(
   title = "Primary analysis: asymptomatic infections included for SC2, RSV, and FLU"
 )
 
-gtsave(tbl_primary_a, here::here("output/tbl_primary_a.png"), expand = 10, vwidth = 1400)
-gtsave(tbl_primary_b, here::here("output/tbl_primary_b.png"), expand = 10, vwidth = 1400)
+# gtsave(tbl_primary_a, here::here("output/tbl_primary_a.png"), expand = 10, vwidth = 1400)
+# gtsave(tbl_primary_b, here::here("output/tbl_primary_b.png"), expand = 10, vwidth = 1400)
 
 ```
 
@@ -417,39 +424,20 @@ tbl_primary_a <- make_hr_table(
 
 ```{r fig.height = 8 }
 coef_df_holdin <- make_coef_df(results_corrected_14$first_infection)
-# 
-# exposure_labels <-
-#   data.frame(
-#     exposure_type = unique(coef_df_holdin$exposure_type)
-#   ) |>
-#   mutate(exposure_label = case_when(
-#     exposure_type == "rv" ~ "Rhinovirus",
-#     exposure_type == "sc2" ~ "SARS-CoV-2",
-#     exposure_type == "hmpv" ~ "H. Metapneumovirus",
-#     exposure_type == "ev" ~ "Enterovirus",
-#     exposure_type == "flu" ~ "Influenza",
-#     exposure_type == "hpiv" ~ "H. Parainfluenza",
-#     exposure_type == "adv" ~ "Adenovirus",
-#     exposure_type == "rsv" ~ "RSV",
-#     exposure_type == "hcov" ~ "H. Coronavirus",
-#     TRUE ~ exposure_type
-#   )) |>
-#   mutate(exposure_label = fct_relevel(exposure_label,
-#                                     "RSV", "SARS-CoV-2", "Influenza",
-#                                      "Adenovirus", "Enterovirus", "Rhinovirus",
-#                                      "H. Coronavirus", "H. Metapneumovirus", "H. Parainfluenza"    ))
-
 
 exposure_labels <-
   data.frame(
     exposure_type = unique(coef_df_holdin$exposure_type)
   ) |>
-  mutate(exposure_label =  toupper(exposure_type)
+  mutate(exposure_label = toupper(exposure_type)
+    #exposure_label =  case_when(exposure_type == "sc2" ~ "SC2",
+         #                            TRUE ~ toupper(exposure_type)
+        
   ) |>
   mutate(exposure_label = fct_relevel(exposure_label,
-                                    "RSV", "SC2", "FLU",
+                                    "SC2", "RSV", "FLU",
                                      "ADV", "EV", "RV",
-                                     "HCOV", "HMPV", "HPIV"    ))
+                                     "HCOV", "HMPV", "HPIV"    )) 
 
 outcome_labels <-
   exposure_labels |>
@@ -464,11 +452,14 @@ outcome_labels <-
   #                                    "H. Coronavirus", "H. Metapneumovirus", "H. Parainfluenza"
   #                                    ))
   mutate(outcome_label = fct_relevel(outcome_label,
-                                    "RSV", "SC2", "FLU",
+                                    "SC2", "RSV", "FLU",
                                      "ADV", "EV", "RV",
                                      "HCOV", "HMPV", "HPIV"    ))
 
 levels_outcome <- levels(outcome_labels$outcome_label)
+
+# need to wait until after i do the outcomes to add the asterisk to the SC2 exposure labels
+exposure_labels <- exposure_labels |> mutate(exposure_label = fct_recode(exposure_label, "SC2*" = "SC2"))
 
 ```
 
@@ -682,14 +673,16 @@ make_paneled_heatmap <- function(results_a,
 ```{r fig.height=10}
 fig4 <-
   make_paneled_heatmap(
-    results_a    = results_corrected_14$first_infection,
-    results_b    = results_corrected_asyx_14$first_infection,
+    results_a    = results_before_correction_14$first_infection,
+    results_b    = results_asyx_14$first_infection,
     title_a      = "Symptomatic illnesses only",
     # subtitle_a   = "Time-varying Cox models, adjusted for age and household size",
     title_b      = "Asymptomatic SC2, FLU, and RSV illnesses included",
     # subtitle_b   = "Applies to SC2, FLU, and RSV exposures and outcomes",
     # plot_title   = "Pathogen-specific hazard ratios by exposure window",
-    caption      = "White circles denote a confidence interval excluding 1. Blue X marks denote complete separation of outcome and exposure data."
+     caption = paste(
+      "White circles denote a confidence interval excluding 1.\nBlue X marks denote complete separation of outcome and exposure data\n*Post-infection SARS-CoV-2 was sampled at a higher rate than other pathogens due to study protocol."
+    )
   )
 
 fig4
