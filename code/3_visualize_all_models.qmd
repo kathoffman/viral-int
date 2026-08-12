@@ -79,9 +79,7 @@ make_coef_df <- function(result) {
     result,
     names(result),
     \(fit, outcome_name) {
-
       n_events <- fit$nevent
-
       tidy(fit, exponentiate = TRUE, conf.int = TRUE) |>
         filter(term != "(Intercept)") |>
         mutate(
@@ -96,7 +94,13 @@ make_coef_df <- function(result) {
         )
     }
   ) |>
-    mutate(hazard_ratio = estimate)
+    mutate(hazard_ratio = estimate) |>
+    group_by(outcome) |>
+    mutate(
+      p.adj = p.adjust(p.value, method = "BH"),
+      significant = p.adj < 0.05
+    ) |>
+    ungroup()
 }
 
 make_log_hr_df <- function(result) {
@@ -468,73 +472,40 @@ exposure_labels <- exposure_labels |> mutate(exposure_label = fct_recode(exposur
 ## Make heatmap dataframe for plotting
 
 ```{r fig.height = 8}
-make_heatmap_df <-  function(results){
-   heat_df <- 
+make_heatmap_df <- function(results) {
+  heat_df <-
     make_coef_df(results) |>
     mutate(
-
-    # extract window size
-    window = str_extract(term, "[0-9]+(?=d_)"),
-
-    # extract exposure pathogen
-    exposure = case_when(
-      str_detect(term, "^primary_within_") ~
-        str_remove(term, "^primary_within_[0-9]+d_"),
-      TRUE ~ "Baseline"
-    ),
-
-      # rename lag windows
-    term = case_when(
-
-      str_detect(term, "^primary_within_7d_") ~
-        "1-7",
-
-      str_detect(term, "^primary_within_14d_") ~
-        "8-14",
-
-      str_detect(term, "^primary_within_30d_") ~
-        "15-30",
-
-      str_detect(term, "^primary_within_60d_") ~
-        "31-60",
-
-      str_detect(term, "^primary_within_90d_") ~
-        "61-90",
-
-      str_detect(term, "^primary_within_180d_") ~
-        "91-180",
-
-      TRUE ~ term
-    ),
-
-     # order windows nicely
-    term =fct_relevel(factor(term),
-        "1-7",
-        "8-14",
-        "15-30",
-        "31-60",
-        "61-90",
-        "91-180"
-      )
-
-  ) |>
-
-  left_join(exposure_labels) |>
-
-  # keep only TV exposure variables
-  filter(exposure != "Baseline") |>
-  left_join(outcome_labels) |>
-mutate(
-  outcome_label = factor(
-    paste0(outcome_label, " (N=", n_events, ")"),
-    levels = paste0(levels_outcome, " (N=", n_events[match(levels_outcome, outcome_label)], ")")
-  )
-) |>
-     mutate(
-    non_estimable = abs(estimate) > 10 | std.error > 10 |
-                    conf.high < 0.01 | conf.low > 100,
-    is_sig = !non_estimable & p.value < 0.05
-  )
+      window = str_extract(term, "[0-9]+(?=d_)"),
+      exposure = case_when(
+        str_detect(term, "^primary_within_") ~
+          str_remove(term, "^primary_within_[0-9]+d_"),
+        TRUE ~ "Baseline"
+      ),
+      term = case_when(
+        str_detect(term, "^primary_within_7d_")   ~ "1-7",
+        str_detect(term, "^primary_within_14d_")  ~ "8-14",
+        str_detect(term, "^primary_within_30d_")  ~ "15-30",
+        str_detect(term, "^primary_within_60d_")  ~ "31-60",
+        str_detect(term, "^primary_within_90d_")  ~ "61-90",
+        str_detect(term, "^primary_within_180d_") ~ "91-180",
+        TRUE ~ term
+      ),
+      term = fct_relevel(factor(term), "1-7", "8-14", "15-30", "31-60", "61-90", "91-180")
+    ) |>
+    left_join(exposure_labels) |>
+    filter(exposure != "Baseline") |>
+    left_join(outcome_labels) |>
+    mutate(
+      outcome_label = factor(
+        paste0(outcome_label, " (N=", n_events, ")"),
+        levels = paste0(levels_outcome, " (N=", n_events[match(levels_outcome, outcome_label)], ")")
+      ),
+      non_estimable = abs(estimate) > 10 | std.error > 10 |
+                      conf.high < 0.01 | conf.low > 100,
+      is_sig =  !non_estimable & p.value < 0.05,
+      is_sig_adj = !non_estimable & p.adj < 0.05
+    )
 }
 
 # create custom scale_fill to match the colors from the gt tables
@@ -563,11 +534,11 @@ make_heatmap <- function(heat_df){
     )
   ) +
         geom_tile(color = "white", linewidth = 0.4) +
-      geom_point(
-      data = ~ dplyr::filter(.x, is_sig),
-      shape = 21, fill = "white", color = "black",
-      stroke = 0.4, size = 1.5
-    ) +
+    #   geom_point(
+    #   data = ~ dplyr::filter(.x, is_sig),
+    #   shape = 21, fill = "white", color = "black",
+    #   stroke = 0.4, size = 1.5
+    # ) +
     geom_point(
       data = ~ dplyr::filter(.x, non_estimable),
        shape = 4,
@@ -575,6 +546,21 @@ make_heatmap <- function(heat_df){
   stroke = 0.6,
   size = 1.2
     ) +
+geom_point(
+  data = ~ dplyr::filter(.x, is_sig_adj),
+  aes(fill = NULL),
+  shape = 21, fill = "white", color = "black",
+  stroke = 0.6, size = 1.5
+) +
+    geom_point(
+  data = ~ dplyr::filter(.x, is_sig & !is_sig_adj),
+  shape = 18, color = "black",
+ # stroke = 0.6, 
+ size = 1,
+ stroke = .6,
+ # fill = NA
+) +
+
   facet_wrap(~ outcome_label, nrow = 3, scales="free") +
   scale_fill_hr() +
   labs(
@@ -681,7 +667,7 @@ fig4 <-
     # subtitle_b   = "Applies to SC2, FLU, and RSV exposures and outcomes",
     # plot_title   = "Pathogen-specific hazard ratios by exposure window",
      caption = paste(
-      "White circles denote a confidence interval excluding 1.\nBlue X marks denote complete separation of outcome and exposure data\n*Post-infection SARS-CoV-2 was sampled at a higher rate than other pathogens due to study protocol."
+      "White circles denote significance after multiple comparisons correction.\nSmall black circles denote significance before multiple comparisons correction.\nBlue X marks denote complete separation of outcome and exposure data\n*Post-infection SARS-CoV-2 was sampled at a higher rate than other pathogens due to study protocol."
     )
   )
 

@@ -385,6 +385,10 @@ make_primary_one_row_secondary_each_col <- function(all_secondary_infections){
 Takes about 30 seconds each.
 
 ```{r}
+tmp <- all_illness_episodes_mapped_before_correction_14 |>
+  get_all_secondary_infections() |>
+  make_primary_one_row_secondary()
+
 porsec_before_correction_14 <- all_illness_episodes_mapped_before_correction_14 |>
   get_all_secondary_infections() |>
   make_primary_one_row_secondary_each_col()
