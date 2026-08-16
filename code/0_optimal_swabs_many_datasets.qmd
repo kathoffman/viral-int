@@ -734,3 +734,24 @@ drop_ids_list <- map(P0_star_matches, \(s) setdiff(P0$swab_id, s))
 saveRDS(drop_ids_list, here::here("data/derived/drop_ids_list.rds"))
 ```
 
+## Check whether the candidates are the same as when I created 100 candidate swab datasets.
+
+They're not.
+
+```{r}
+old <- readRDS(here::here("data/derived/drop_ids_list_100.rds"))
+new <- drop_ids_list[seq_along(old)]
+
+# 1. Same attempt indices (names) in the same order?
+identical(names(old), names(new))
+
+# 2. Fully identical (order- and type-sensitive)
+identical(old, new)
+
+# 3. Same sets, ignoring within-vector order and integer/character type
+same <- purrr::map2_lgl(old, new, \(a, b) setequal(as.character(a), as.character(b)))
+all(same)
+which(!same)   # which matches diverge
+```
+
+

@@ -41,6 +41,7 @@ pacman::p_load(tidyverse,
                gee, broom)          # Generalized estimating equations and tidying model results
 
 plan(multisession) # Parallelization via future setup
+future::nbrOfWorkers()
 
 # Ensure that the `dplyr::filter` function is preferred in case of conflicts
 conflicts_prefer(dplyr::filter)
@@ -69,9 +70,9 @@ dat_swab_minimum_collapsed <- read_rds(here::here("data/derived/dat_swab_minimum
 
 dat_swab_minimum_oa_sx <- read_rds(here::here("data/derived/dat_swab_minimum_oa_sx.rds"))
 dat_swab_minimum_collapsed_oa_sx <- read_rds(here::here("data/derived/dat_swab_minimum_collapsed_oa_sx.rds"))
-
-dat_swab_minimum_corrected <- read_rds(here::here("data/derived/dat_swab_minimum_corrected.rds"))
-dat_swab_minimum_oa_sx_corrected <- read_rds(here::here("data/derived/dat_swab_minimum_oa_sx_corrected.rds"))
+# 
+# dat_swab_minimum_corrected <- read_rds(here::here("data/derived/dat_swab_minimum_corrected.rds"))
+# dat_swab_minimum_oa_sx_corrected <- read_rds(here::here("data/derived/dat_swab_minimum_oa_sx_corrected.rds"))
 ```
 
 ## Extract illness episodes
@@ -222,20 +223,20 @@ all_illness_episodes_mapped_before_correction_14 <- future_map2_dfr(ptid_illness
          ~get_illness_episode(.x, .y, dat_swab_minimum_oa_sx, case_free_days = 14))
 ```
 
-### Using only OA SX CORRECTED results, 21 day case-free episode definition
+### Using observed results, 21 day case-free episode definition
 
 ```{r }
 # map across all the patients and individual illnesses to get one all the individual illness episodes
 all_illness_episodes_mapped_21 <- future_map2_dfr(ptid_illness_grid$ptid_i, ptid_illness_grid$illness_j,
-         ~get_illness_episode(.x, .y, dat_swab_minimum_oa_sx_corrected, case_free_days = 21))
+         ~get_illness_episode(.x, .y, dat_swab_minimum_oa_sx, case_free_days = 21))
 ```
 
-### Using only OA SX CORRECTED results, 28 day case-free episode definition
+### Using only OA SX observed results, 28 day case-free episode definition
 
 ```{r }
 # map across all the patients and individual illnesses to get one all the individual illness episodes
 all_illness_episodes_mapped_28 <- future_map2_dfr(ptid_illness_grid$ptid_i, ptid_illness_grid$illness_j,
-         ~get_illness_episode(.x, .y, dat_swab_minimum_oa_sx_corrected, case_free_days = 28))
+         ~get_illness_episode(.x, .y, dat_swab_minimum_oa_sx, case_free_days = 28))
 ```
 
 
@@ -249,7 +250,7 @@ ptid_illness_asyx_grid <-  expand.grid(ptid_i = ptids, illness_j = illness_cols_
 ```
 
 
-```{r eval=F}
+```{r}
 # map across all the patients and individual illnesses to get one all the individual illness episodes
 all_illness_episodes_mapped_asyx_14_tmp <- future_map2_dfr(ptid_illness_asyx_grid$ptid_i, ptid_illness_asyx_grid$illness_j,
          ~get_illness_episode(.x, .y, dat_swab_minimum, case_free_days = 14))
@@ -261,35 +262,9 @@ all_illness_episodes_mapped_asyx_14 <-
 ```
 
 
-
-### Using only OA SX results *and corrected dataset for SARS-CoV-2 oversampling*, 14 day washout interval
-
-```{r }
-# map across all the patients and individual illnesses to get one all the individual illness episodes
-all_illness_episodes_mapped_corrected_14 <- future_map2_dfr(ptid_illness_grid$ptid_i, 
-                                                  ptid_illness_grid$illness_j,
-         ~get_illness_episode(.x, .y, dat_swab_minimum_oa_sx_corrected, case_free_days = 14))
-```
-
-
-
-### Using corrected dataset for SARS-CoV-2 oversampling, 14 day washout interval
-
-```{r }
-# map across all the patients and individual illnesses to get one all the individual illness episodes
-all_illness_episodes_mapped_corrected_asyx_14_tmp <- future_map2_dfr(ptid_illness_asyx_grid$ptid_i, 
-                                                  ptid_illness_asyx_grid$illness_j,
-         ~get_illness_episode(.x, .y, dat_swab_minimum_corrected, case_free_days = 14))
-
-all_illness_episodes_mapped_corrected_asyx_14 <-
-  all_illness_episodes_mapped_corrected_14 |>
-  filter(!str_detect(illness, "sars|flu|rsv")) |>
-  full_join(all_illness_episodes_mapped_corrected_asyx_14_tmp)
-```
-
 ### Episode definition only looks at groups of viruses (ignores positives from other subtypes) -- 14 day case free definition and OA SX results only
 
-```{r eval=F}
+```{r}
 illness_cols_collapsed <- dat_swab_minimum_collapsed  |> select(ends_with("pos")) |> names()
 ptid_illness_collapsed_grid <-  expand.grid(ptid_i = ptids, illness_j = illness_cols_collapsed) |>
   mutate(illness_j = as.character(illness_j))
@@ -301,7 +276,7 @@ all_illness_episodes_mapped_collapsed_14 <-  future_map2_dfr(ptid_illness_collap
 
 ### Episode definition only looks at groups of viruses (ignores positives from other subtypes) -- 28 day case free definition and OA SX results only
 
-```{r eval=F}
+```{r }
 # map across all the patients and individual illnesses to get one all the individual illness episodes
 all_illness_episodes_mapped_collapsed_28 <-  future_map2_dfr(ptid_illness_collapsed_grid$ptid_i, ptid_illness_collapsed_grid$illness_j,
          ~get_illness_episode(.x, .y, dat_swab_minimum_collapsed_oa_sx, case_free_days = 28))
@@ -317,17 +292,12 @@ wd <- "data/derived"
 write_rds(all_illness_episodes_mapped_before_correction_14,
           here::here(wd, "all_illness_episodes_mapped_before_correction_14.rds"))
 
-# THESE USE CORRECTED DATASET
 write_rds(all_illness_episodes_mapped_21,
           here::here(wd, "all_illness_episodes_mapped_21.rds"))
 
-# THESE USE CORRECTED DATASET
 write_rds(all_illness_episodes_mapped_28,
           here::here(wd, "all_illness_episodes_mapped_28.rds"))
-```
 
-
-```{r eval=F}
 write_rds(all_illness_episodes_mapped_collapsed_14, 
           here::here(wd, "all_illness_episodes_mapped_collapsed_14.rds"))
 
@@ -338,22 +308,11 @@ write_rds(all_illness_episodes_mapped_asyx_14,
           here::here(wd, "all_illness_episodes_mapped_asyx_14.rds"))
 ```
 
-
-```{r}
-write_rds(all_illness_episodes_mapped_corrected_14,
-          here::here(wd, "all_illness_episodes_mapped_corrected_14.rds"))
-
-write_rds(all_illness_episodes_mapped_corrected_asyx_14,
-          here::here(wd, "all_illness_episodes_mapped_corrected_asyx_14.rds"))
-
-```
-
 ## Repeat this for ALL the corrected datasets
 
-```{r}
-library(purrr)
-library(furrr)
+candidate samples are S=500 right now.
 
+```{r}
 drop_ids_list <- read_rds(here::here("data/derived/drop_ids_list.rds"))
 
 run_one_match <- function(i,
@@ -391,9 +350,10 @@ run_one_match <- function(i,
   list(oa = ep_oa, asyx = ep_asyx)
 }
 ```
+
 ## Save each dat corrected list
 
-```{r eval=F}
+```{r }
 dir.create(here::here("data/derived/illness_episodes_corrected"), showWarnings = FALSE)
 
 dat_swab_minimum <-
@@ -412,4 +372,33 @@ walk(seq_along(drop_ids_list), \(i) {
 })
 ```
 
+Use this to run this file in the background
+```{r eval=F}
+callr::r_bg(function(file) {
+  quarto::quarto_render(file)
+}, args = list(file = here::here("code/1a_make_illness_episodes.qmd")))
+
+callr::r_bg(function(file) {
+  quarto::quarto_render(file)
+}, args = list(file = "1a_make_illness_episodes.qmd"))
+# 
+px <- callr::r_bg(
+  function(file) { quarto::quarto_render(file) },
+  args = list(file = here::here("code/1a_make_illness_episodes.qmd")),
+  stdout = "|",
+  stderr = "|"
+)
+
+while (px$is_alive()) {
+  out <- px$read_output_lines()
+  err <- px$read_error_lines()
+  if (length(out) > 0) cat(out, sep = "\n")
+  if (length(err) > 0) cat(err, sep = "\n")
+  Sys.sleep(0.5)
+}
+
+# flush any remaining output after process ends
+cat(px$read_output_lines(), sep = "\n")
+cat(px$read_error_lines(), sep = "\n")
+```
 

@@ -149,6 +149,21 @@ tbl_1b <-
   tbl_summary(by=age_cat, missing="no") |>
   add_overall() |>
   bold_labels()
+
+dat_tbl1b |>
+  filter(age_cat %in% c("6 mo-1 yr","2-4 yr")) |>
+  summarize(median(illnesses_per_person_year, na.rm=T)) 
+
+
+dat_tbl1b |>
+  filter(age_cat %in% c("6 mo-1 yr","2-4 yr")) |>
+  summarize(quantile(illnesses_per_person_year, na.rm=T, .25)) 
+
+
+dat_tbl1b |>
+  filter(age_cat %in% c("6 mo-1 yr","2-4 yr")) |>
+  summarize(quantile(illnesses_per_person_year, na.rm=T, .75)) 
+  
 ```
 
 
@@ -216,6 +231,10 @@ gt_1abc
 
 gt::gtsave(gt_1abc, here::here("output/table1_stacked.png"), expand = 10)
 gt::gtsave(gt_1abc, here::here("output/table1_stacked.docx"))
+
+tbl_1abc |>
+  as_tibble() |>
+  write_csv(here::here("output/table1_stacked.csv"))
 ```
 
 

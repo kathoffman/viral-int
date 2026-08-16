@@ -45,13 +45,8 @@ conflict_prefer_all("tidylog")
 ```
 
 ```{r}
-dat_swab_minimum <- read_rds(here::here("data/derived/dat_swab_minimum_corrected.rds"))
-```
-
-```{r}
-primary_one_row_secondary_each_col <- read_rds(here::here("data/derived/porsec_corrected_14.rds"))
-
-primary_one_row_secondary_each_col |> count(ptid) |> filter(n>15) |> pull(ptid)
+dat_swab_minimum <- read_rds(here::here("data/derived/dat_swab_minimum.rds"))
+primary_one_row_secondary_each_col <- read_rds(here::here("data/derived/porsec_before_correction_14.rds"))
 ```
 
 ## Data cleaning for plotting
@@ -71,24 +66,24 @@ illness_labels_cats <-
                                  )) |>
   mutate(illness_label = case_match(
     illness,
-    "oa_sars_cov_2_pos" ~ "SARS-CoV-2",
+    "oa_sars_cov_2_pos" ~ "SC2",
     "oa_rsv_a_pos" ~ "RSV A",
     "oa_rsv_b_pos" ~ "RSV B",
-    "oa_flu_a_h1_pos" ~ "Influenza A/H1",
-    "oa_flu_a_h3_pos" ~ "Influenza A/H3",
-    "oa_flu_a_noh1h3_pos" ~ "Influenza A",
-    "oa_flu_b_pos" ~ "Influenza B",
-    "oa_adv_pos" ~ "Adenovirus",
-    "oa_hpiv_1or2_pos" ~ "H. Parainfluenza 1/2",
-    "oa_hpiv_3or4_pos" ~ "H. Parainfluenza 3/4",
-    "oa_ev_pan_pos" ~ "Enterovirus Pan",
-    "oa_ev_d68_pos" ~ "Enterovirus D68",
-    "oa_rv_pos" ~ "Rhinovirus",
-    "oa_hcov_oc43_pos" ~ "H. Coronavirus OC43",
-    "oa_hcov_nl63_pos" ~ "H. Coronavirus NL63",
-    "oa_hcov_hku1_pos" ~ "H. Coronavirus HKU1",
-    "oa_hcov_229e_pos" ~ "H. Coronavirus 229E",
-    "oa_hmpv_pos" ~ "H. Metapneumovirus",
+    "oa_flu_a_h1_pos" ~ "FLU A (H1N1)",
+    "oa_flu_a_h3_pos" ~ "FLU A (H3N2)",
+    "oa_flu_a_noh1h3_pos" ~ "FLU A",
+    "oa_flu_b_pos" ~ "FLU B",
+    "oa_adv_pos" ~ "ADV",
+    "oa_hpiv_1or2_pos" ~ "HPIV 1/2",
+    "oa_hpiv_3or4_pos" ~ "HPIV 3/4",
+    "oa_ev_pan_pos" ~ "EV Pan",
+    "oa_ev_d68_pos" ~ "EV D68",
+    "oa_rv_pos" ~ "RV",
+    "oa_hcov_oc43_pos" ~ "HCOV OC43",
+    "oa_hcov_nl63_pos" ~ "HCOV NL63",
+    "oa_hcov_hku1_pos" ~ "HCOV HKU1",
+    "oa_hcov_229e_pos" ~ "HCOV 229E",
+    "oa_hmpv_pos" ~ "HMPV",
     
     .default = illness |> 
       str_remove("^oa_") |>
@@ -143,46 +138,6 @@ dat_swab_long <-
 
 ```
 
-## Plot overall summaries
-
-```{r fig.height=8}
-
-library(ggridges)
-
-p_density <- dat_swab_long |>
-  filter(positive == 1) |>
-  ggplot(aes(x = swab_dt, y = illness_label, 
-            color = illness_cat,
-             fill=illness_cat)) +
-  geom_density_ridges(alpha = .5,jittered_points = TRUE, point_alpha=1,point_shape=15, point_size=.5) +
-  #geom_segment(
-   # aes(x = first_swab_dt, xend = last_swab_dt, y = illness_label, yend = illness_label),
-  #  linetype = "dashed", color = "gray"
-  #) +
-  scale_x_date(date_labels = "%b %Y") +
- #  scale_y_continuous(breaks = seq_len(nrow(df))) +
-  theme_bw() +
- # geom_jitter(alpha=.5, height=.3, size=.8) +
- # scale_alpha_manual(values = c(0, .3)) +
-  labs(x = "Study dates",
-       y = "Illness",
-       title = "Seasonality of symptomatic positive Open-Array virus results",
-       subtitle = "Points represent a positive symptomatic OA swab\nHeight of y-axis represents relative density across time."
-       ) +
-  scale_color_manual(values = palette.colors(10, palette = "Okabe-Ito")) +
-  scale_fill_manual(values = palette.colors(10, palette = "Okabe-Ito")) 
-
-p_density
-```
-
-## Age stratified densities
-
-```{r fig.height=8}
-p_density  +
-  facet_grid(.~age_at_study_start_cat)  +
-  theme(legend.position = "none")
-```
-
 ## Timeline function for one ptid
 
 ```{r}
@@ -225,24 +180,70 @@ plot <- plot_data |>
 return(plot)
  }
 }
+```
 
-# ptid_list <- dat_swab_minimum |> arrange(age_at_study_start) |> distinct(ptid) |> pull(ptid)
-selected_ptids <- primary_one_row_secondary_each_col |> count(ptid) |> filter(n>15) |> pull(ptid)  # replace
 
-ptid_list <-  selected_ptids # Supply your chosen ptids; last one gets the x-axis
-
+```{r}
+selected_ptids_all <- primary_one_row_secondary_each_col |>
+  count(ptid) |>
+  filter(n>10) |>
+  pull(ptid)  # replace
 
 timeline_plots <-
-  map(ptid_list, plot_illness_timeline)
+  map(selected_ptids_all, plot_illness_timeline)
+```
 
-plot_illness_timeline(20088863)
+## Select patient IDs based on diversity of positive tests
+
+```{r}
+patient_scores <-
+primary_one_row_secondary_each_col |>
+  count(ptid, primary_pathogen_illness) |>
+  group_by(ptid) |>
+  summarise(
+    n_distinct_pathogens = n_distinct(primary_pathogen_illness),
+    n_total_episodes     = sum(n),
+    pathogens            = list(unique(primary_pathogen_illness))
+  ) |>
+  arrange(desc(n_distinct_pathogens), desc(n_total_episodes))
+
+# greedy set cover: pick patients that maximise cumulative unique pathogens
+select_diverse_patients <- function(scores, n = 4) {
+  selected  <- c()
+  covered   <- character(0)
+  
+  for (i in seq_len(n)) {
+    # among remaining patients, pick the one adding the most new pathogens
+    remaining <- scores |> filter(!ptid %in% selected)
+    
+    best <- remaining |>
+      mutate(
+        new_pathogens = map_int(pathogens, \(p) length(setdiff(p, covered)))
+      ) |>
+      arrange(desc(new_pathogens), desc(n_distinct_pathogens)) |>
+      slice(1)
+    
+    selected <- c(selected, best$ptid)
+    covered  <- union(covered, best$pathogens[[1]])
+  }
+  
+  selected
+}
+
+selected_ptids_4 <- select_diverse_patients(patient_scores, n = 4)
+
+# inspect what you're getting
+patient_scores |>
+  filter(ptid %in% selected_ptids_4) |>
+  mutate(pathogens = map_chr(pathogens, paste, collapse = ", ")) |>
+  print()
 ```
 
 ```{r fig.height=3, fig.width=4, eval=F}
 invisible(lapply(timeline_plots, print))
 ```
 
-```{r}
+```{r eval=F}
 #| output: asis
 #| echo: false
 #| 
@@ -296,8 +297,7 @@ shape_vals <- c(15, 16, 17, 18, 4, 8, 1, 2, 0, 5)
 names(shape_vals) <- illness_cat_levels
 
 # Panel-optimized variant — does NOT modify plot_illness_timeline()
-plot_illness_timeline_panel <- function(ptid_i, participant_label,
-                                        show_x_axis = FALSE) {
+plot_illness_timeline_panel <- function(ptid_i, show_x_axis = FALSE, panel_label = NULL) {
   
   plot_age <- dat_swab_long |>
     filter(ptid == ptid_i) |>
@@ -330,11 +330,12 @@ plot_illness_timeline_panel <- function(ptid_i, participant_label,
       aes(
         x = swab_dt,
         y = illness_label,
-        shape = illness_cat,
+       # shape = illness_cat,
         alpha = factor(positive),
         size = factor(positive)
       ),
-      color = "black"
+      color = "black",
+      shape = 18
     ) +
     scale_shape_manual(
       values = shape_vals,
@@ -354,10 +355,10 @@ plot_illness_timeline_panel <- function(ptid_i, participant_label,
       values = c("0" = 0.5, "1" = 2),
       guide = "none"
     ) +
-    labs(
-      x = NULL,
-      y = NULL,
-      title = paste0(participant_label, ": ", plot_age)
+   labs(
+      x = NULL, y = NULL,
+      title = if (is.null(panel_label)) plot_age
+              else paste0("Participant ", panel_label, ": ", plot_age)
     ) +
     theme_bw(base_size = 9) +
     theme(
@@ -380,15 +381,15 @@ plot_illness_timeline_panel <- function(ptid_i, participant_label,
 
 # --- Assemble ---
 
-selected_ptids <- selected_ptids[c(1, 3, 8, 12, 15, 18)]
+selected_ptids <- selected_ptids_all[c(1, 3, 8, 12, 15, 18)]
 n <- length(selected_ptids)
 
 panel_plots <- imap(
-  selected_ptids,
+  selected_ptids_4,
   ~ plot_illness_timeline_panel(
-    ptid_i = .x,
-    participant_label = paste0("Participant ", LETTERS[.y]),
-    show_x_axis = (.y == n)
+    ptid_i      = .x,
+    show_x_axis = .y %in% c(5, 6),
+    panel_label = LETTERS[.y]
   )
 ) |>
   compact()
@@ -405,7 +406,6 @@ fig <- wrap_plots(panel_plots, ncol = 1) +
 
 ```{r fig.height=8}
 fig
-ggsave(here::here("output/fig2_participant_timelines.png"), width=7, height=9)
 ```
 
 ```{r}
@@ -460,9 +460,9 @@ fig <- plot_data |>
     legend.key.size  = unit(0.4, "cm")
   )
 
-ggsave("illness_timelines_representative.pdf", fig,
-       width = 7, height = 1.5 * n_distinct(plot_data$ptid) + 1.5,
-       device = cairo_pdf)
+# ggsave("illness_timelines_representative.pdf", fig,
+#        width = 7, height = 1.5 * n_distinct(plot_data$ptid) + 1.5,
+#        device = cairo_pdf)
 ```
 
 ```{r fig.height=8, eval=F}
@@ -511,6 +511,308 @@ dat_swab_long |>
 
 ```
 
-# could do a plot that
+## Redo for just n=2 participants
 
-x-axis is time from first infection, e.g. flu y-axis is the time to secondary illnesses each point is an observed 2ndary infection
+```{r}
+# --- pick 4 patients ---
+# selected_ptids_4 <- selected_ptids_all[c(1, 7, 11, 14)]
+
+selected_ptids_4 <- c(20002552,
+                      20002793,
+                      # 200016263,
+                      20005353,
+                      20011434,
+                      20033072,
+                      20003681 # ,
+                      )
+
+selected_ptids_4 <- dat_swab_long |>
+  filter(ptid %in% selected_ptids_4) |>
+  distinct(ptid, age_at_enrollment) |>
+  arrange(age_at_enrollment) |>
+  pull(ptid)
+
+
+map(selected_ptids_4, \(ptid_i) {
+  dat_swab_long |>
+    filter(ptid == ptid_i, any_positive >= 1) |>
+    nrow()
+})
+
+  # all illness labels across entire dataset (not just these 4 patients)}
+all_illness_labels <- dat_swab_long |>
+  distinct(illness_label, illness_cat) |>
+  arrange(illness_cat, illness_label)
+
+all_levels <- all_illness_labels$illness_label
+
+# colorblind-friendly palette mapped to illness_cat
+n_cats <- length(illness_cat_levels)
+illness_cat_colors <- setNames(
+   c("#0072B2",  # blue
+  "#D55E00",  # vermillion
+  "#009E73",  # bluish green
+  
+  # Panel 2
+  "#CC79A7",  # reddish purple
+  "#56B4E9",  # sky blue
+  "#E69F00",  # orange
+
+  
+  # Panel 3
+  "#882255",  # dark purple
+  "#F0E442",  # yellow
+  "#117733"),   # dark green,
+  illness_cat_levels
+)
+
+
+virus_colors <- c(
+  # Panel 1
+  "#0072B2",  # blue
+  "#D55E00",  # vermillion
+  "#009E73",  # bluish green
+  
+  # Panel 2
+  "#CC79A7",  # reddish purple
+  "#56B4E9",  # sky blue
+  "#E69F00",  # orange
+
+  
+  # Panel 3
+  "#882255",  # dark purple
+  "#F0E442",  # yellow
+  "#117733"   # dark green
+)
+names(virus_colors) <- c("rsv",
+                         "sars cov 2",
+                         "flu",
+                         "ev",
+                         "rv",
+                         "adv",
+                         "hcov",
+                         "hpiv",
+                         "hmpv")
+
+plot_illness_timeline_panel <- function(ptid_i, show_x_axis = FALSE, panel_label = NULL) {
+  
+  plot_age <- dat_swab_long |>
+    filter(ptid == ptid_i) |>
+    distinct(age_at_enrollment) |>
+    mutate(
+      age = case_when(
+        age_at_enrollment < 1 ~ "6–12 months",
+        age_at_enrollment < 2 ~ "1 year old",
+        TRUE ~ paste(round(age_at_enrollment, 0), "years old")
+      )
+    ) |>
+    pull(age)
+  
+  # all swab rows for this patient, including negatives
+  plot_data <- dat_swab_long |>
+    filter(ptid == ptid_i) |>
+    mutate(illness_label = factor(illness_label, levels = all_levels))
+  
+  if (nrow(plot_data) == 0) return(NULL)
+  
+  # segment endpoints per illness_label (only where swabs exist)
+  seg_data <- plot_data |>
+    group_by(illness_label, illness_cat) |>
+    summarise(
+      first_swab_dt = min(swab_dt),
+      last_swab_dt  = max(swab_dt),
+      .groups = "drop"
+    )
+  
+  p <- ggplot() +
+    # one gray baseline per pathogen row spanning full study window
+    geom_segment(
+      data = tibble(illness_label = factor(all_levels, levels = all_levels)),
+      aes(
+        x    = as.Date("2022-06-01"),
+        xend = as.Date("2024-04-01"),
+        y    = illness_label,
+        yend = illness_label
+      ),
+      color     = "grey88",
+      linewidth = 0.3
+    ) +
+    # colored dashed segment between first and last swab
+    geom_segment(
+      data = seg_data,
+      aes(
+        x     = first_swab_dt,
+        xend  = last_swab_dt,
+        y     = illness_label,
+        yend  = illness_label,
+        color = illness_cat
+      ),
+      linetype  = "dashed",
+      linewidth = 0.4,
+      alpha     = 0.6
+    ) +
+    # all swab points
+        geom_point(
+      data = plot_data,
+      aes(
+        x     = swab_dt,
+        y     = illness_label,
+        color = illness_cat,
+        alpha = factor(positive),
+        size  = factor(positive)
+      ),
+      shape = 18
+    ) +
+    scale_color_manual(
+      values = illness_cat_colors,
+      limits = illness_cat_levels,
+      drop   = FALSE
+    ) +
+    # scale_shape_manual(
+    #   values = shape_vals,
+    #   limits = illness_cat_levels,
+    #   drop   = FALSE
+    # ) +
+    scale_x_date(
+      date_labels = "%b '%y",
+      limits      = as.Date(c("2022-06-01", "2024-04-01")),
+      breaks      = "6 months",
+      expand      = expansion(mult = 0.02)
+    ) +
+    scale_y_discrete(limits = rev(all_levels), drop = FALSE) +
+    scale_alpha_manual(values = c("0" = 0.2,  "1" = 1),   guide = "none") +
+    scale_size_manual(values  = c("0" = 0.5,  "1" = 2.2), guide = "none") +
+      labs(
+      x = NULL, y = NULL,
+      title = if (is.null(panel_label)) plot_age
+              else paste0("Participant ", panel_label, ": ", plot_age)
+    ) +
+    theme_bw(base_size = 9) +
+    theme(
+      legend.position    = "none",
+      plot.title         = element_text(size = 8, face = "italic", hjust = 0,
+                                        margin = margin(b = 3)),
+      axis.text.y        = element_text(size = 7, color = "grey20"),
+      axis.text.x        = if (show_x_axis)
+        element_text(size = 7, angle = 30, hjust = 1)
+      else
+        element_blank(),
+      axis.ticks.x       = if (show_x_axis)
+        element_line(linewidth = 0.3)
+      else
+        element_blank(),
+      axis.ticks.y       = element_line(linewidth = 0.3),
+      panel.grid.major.x = element_blank(),
+      panel.grid.major.y = element_blank(),
+      panel.grid.minor   = element_blank(),
+      panel.border       = element_rect(linewidth = 0.4, color = "grey40")
+    )
+  
+  return(p)
+}
+
+panel_plots <- imap(
+  selected_ptids_4,
+  ~ plot_illness_timeline_panel(
+    ptid_i      = .x,
+    show_x_axis = .y %in% c(5, 6),
+    panel_label = LETTERS[.y]
+  )
+) |>
+  compact()
+
+fig <- wrap_plots(panel_plots, ncol = 2) +
+  plot_annotation(tag_levels = "A") &
+  theme(plot.tag = element_text(size = 10, face = "bold"))
+
+fig
+  
+ggsave(here::here("output/fig2_participant_timelines.png"), width=7, height=9)
+
+```
+
+## Prevalnace plot
+
+```{r}
+bin_unit <- "1 week"   # widen to "2 weeks" if sparse bins look spiky
+
+dat_prev <- dat_swab_long |>
+  filter(positive == 1, age_at_enrollment < 5) |>
+  mutate(bin_dt = floor_date(swab_dt, unit = bin_unit)) |>
+  count(bin_dt, illness_cat, name = "n") |>
+  tidyr::complete(bin_dt, illness_cat, fill = list(n = 0)) |>
+  group_by(bin_dt) |>
+  filter(sum(n) > 0) |>            # drop bins with no detections
+  ungroup() |>
+  mutate(illness_cat = fct_rev(illness_cat)) |>
+  mutate(illness_cat_labels = case_when(
+            illness_cat == "sars cov 2" ~ "SC2",
+            illness_cat == "rhinovirus" ~ "RV",
+            TRUE ~ toupper(illness_cat)
+  ))
+
+illness_cat_labs <- c(
+  "sars cov 2"  = "SC2",
+  "rhinovirus"  = "RV"
+)
+
+# everything else falls back to uppercase
+lvls <- levels(dat_prev$illness_cat)
+illness_cat_labs <- setNames(
+  ifelse(lvls %in% names(illness_cat_labs), illness_cat_labs[lvls], toupper(lvls)),
+  lvls
+)
+
+p_prev <- ggplot(dat_prev, aes(x = bin_dt, y = n, fill = illness_cat)) +
+  geom_area(position = "fill", linewidth = 0) +
+  scale_fill_manual(values = illness_cat_colors,
+                    labels = illness_cat_labs,
+                    drop = FALSE) +
+  scale_y_continuous(
+    labels = scales::percent_format(accuracy = 1),
+    breaks = seq(0, 1, 0.1),
+    expand = c(0, 0)
+  ) +
+  scale_x_date(
+    date_breaks = "2 months",
+    date_labels = "%Y-%m-%d",
+    expand      = c(0, 0)
+  ) +
+  labs(x = "Calendar Time (Y-M-D)", y = "Prevalence", fill = "Virus") +
+  theme_bw(base_size = 9) +
+  theme(
+    axis.text.x      = element_text(angle = 45, hjust = 1, size = 6),
+    axis.text.y      = element_text(size = 6),
+    panel.grid       = element_blank(),
+    legend.key.size  = unit(0.35, "cm"),
+    legend.text      = element_text(size = 6),
+    legend.title     = element_text(size = 7)
+  )
+
+p_prev
+```
+
+```{r}
+# bottom row now gets the x-axis (panels 4, 5, 6 with ncol = 3)
+panel_plots <- imap(
+  selected_ptids_4[c(1,3,5)],
+  ~ plot_illness_timeline_panel(
+    ptid_i      = .x,
+    # show_x_axis = .y %in% c(4, 5, 6),
+    show_x_axis = T,
+    panel_label = .y
+  )
+) |>
+  compact()
+
+timeline_block <- wrap_plots(panel_plots, ncol = 3)
+
+fig <- wrap_elements(full = timeline_block) / p_prev +
+  plot_layout(heights = c(2, 1)) +
+  plot_annotation(tag_levels = "A") &
+  theme(plot.tag = element_text(size = 10, face = "bold"))
+
+fig
+```
+
+

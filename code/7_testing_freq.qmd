@@ -28,7 +28,7 @@ dat_swab_minimum <- read_rds(here::here(wd, "dat_swab_minimum.rds"))
 dat_swab_minimum_corrected <- read_rds(here::here(wd, "dat_swab_minimum_corrected.rds"))
 dat_swab_minimum_oa_sx <- read_rds(here::here(wd, "dat_swab_minimum_oa_sx.rds"))
 
-illness_episodes_mapped <- read_rds(here::here(wd, "all_illness_episodes_mapped_14.rds")) |>
+illness_episodes_mapped <- read_rds(here::here(wd, "all_illness_episodes_mapped_before_correction_14.rds")) |>
   mutate(illness_collapsed = case_when(
     str_detect(illness, "hpiv") ~ "HPIV",
     str_detect(illness, "adv") ~ "ADV",
@@ -177,7 +177,7 @@ episode_summary <-
     .groups = "drop"
   )
 
-episode_summary |>
+p1 <- episode_summary |>
   pivot_longer(
     cols = c(n_before, n_after),
     names_to = "timing",
@@ -206,6 +206,8 @@ episode_summary |>
     After = "#509553"
   )) +
   theme_bw()
+
+p1
 ```
 
 ## OA Swabs only
@@ -590,7 +592,7 @@ episode_summary <-
     .groups = "drop"
   )
 
-episode_summary |>
+p2 <- episode_summary |>
   pivot_longer(
     cols = c(n_before, n_after),
     names_to = "timing",
@@ -620,6 +622,8 @@ episode_summary |>
     After = "#509553"
   )) +
   theme_bw()
+
+p2
 ```
 
 ## OA Results only
@@ -787,4 +791,22 @@ episode_summary |>
     After = "#509553"
   )) +
   theme_bw()
+```
+
+## Combined figure for supplement
+
+```{r fig.height=10}
+library(patchwork)
+
+fig <- (p1 / p2) +
+  plot_annotation(
+    title    = "Distribution of swabs before and after illness episodes",
+    tag_levels = "A",
+    theme = theme(
+      plot.title = element_text(size = 11, face = "bold", hjust = 0)
+    )
+  ) &
+  theme(plot.tag = element_text(size = 10, face = "bold"))
+
+fig
 ```

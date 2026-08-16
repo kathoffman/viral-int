@@ -42,7 +42,9 @@ pacman::p_load(tidyverse,
                gt,
                gtsummary, # Used for summarizing data and creating tables
                furrr,  
+               progressr,
                glmnet,
+               coxphf,
                tictoc,
                future,            # Parallelization
                ggstance, # position_dodgev
@@ -67,7 +69,7 @@ conflicts_prefer(ggplot2::geom_errorbarh)
 These were created in `1c_make_all_secondary-illness.rmd`.
 
 ```{r}
-wd <- "data/derived/"
+wd <- "data/derived"
 
 porsec_before_correction_14 <- read_rds(here::here(wd, "porsec_before_correction_14.rds"))
 porsec_21  <- read_rds(here::here(wd, "porsec_21.rds"))
@@ -75,10 +77,6 @@ porsec_28  <- read_rds(here::here(wd, "porsec_28.rds"))
 porsec_collapsed_14 <- read_rds(here::here(wd, "porsec_collapsed_14.rds"))
 porsec_collapsed_28 <- read_rds(here::here(wd, "porsec_collapsed_28.rds"))
 porsec_asyx_14 <- read_rds(here::here(wd, "porsec_asyx_14.rds"))
-
-porsec_corrected_14 <- read_rds(here::here(wd, "porsec_corrected_14.rds"))
-porsec_corrected_asyx_14 <- read_rds(here::here(wd, "porsec_corrected_asyx_14.rds"))
-
 ```
 
 ```{r}
@@ -287,8 +285,6 @@ make_tv_data <- function(primary_one_row_secondary_each_col,
   for (path in exposure_pathogens) {
     path_tag <- tolower(path)
     
-    
-    j
     for (d in windows) {
       tv_data <- make_intermediate_tv_data(
         primary_one_row_secondary_each_col = primary_one_row_secondary_each_col,
@@ -493,9 +489,86 @@ run_tv_model_first_infection <- function(primary_one_row_secondary_each_col,
 }
 ```
 
-### For reinfection
+## Using firth likelihood estimates
 
 ```{r}
+run_tv_model_first_infection_firth <- function(primary_one_row_secondary_each_col,
+                                         outcome_pathogen,
+                                         washout_180){
+
+  other_pathogens <- all_pathogens[-which(all_pathogens == outcome_pathogen)]
+  
+  tv_dat <- make_tv_data(
+    primary_one_row_secondary_each_col = primary_one_row_secondary_each_col,
+    outcome_pathogen  = outcome_pathogen,
+    exposure_pathogens = other_pathogens) |>
+    mutate(across(starts_with("primary_within_"), \(x) replace_na(x, 0)))
+  
+  if(washout_180 == F){
+    tv_dat <- 
+      tv_dat |>
+      filter(enrollment == 1) 
+  }
+  
+  if(washout_180 == T){
+    tv_dat <-
+      tv_dat |>
+      filter(enrollment_180_days == 1) 
+  }
+  
+  
+  
+  windows <- c(180, 90, 60, 30, 14)  # descending, skip 7 (nothing to subtract)
+  window_pairs <- list(c(180,90), c(90,60), c(60,30), c(30,14), c(14,7))
+
+  dat_current <- tv_dat
+  pathogens <- other_pathogens
+  
+  for (path in pathogens) {
+   path_tag <- tolower(path)
+    for (pair in window_pairs) {
+        col_upper <- paste0("primary_within_", pair[1], "d_", path_tag)
+        col_lower <- paste0("primary_within_", pair[2], "d_", path_tag)
+        dat_current <- dat_current |>
+          mutate(!!col_upper := .data[[col_upper]] - .data[[col_lower]])
+  }
+  }
+  
+  # Modify age to match the time-varying data nature, then remake the categories
+  dat_current <-
+    dat_current |>
+    mutate(
+         age = age + tstart / 365.25,
+         age_cat = case_when(age < 2 ~ "6 mo-1 yr",
+                                       age < 5 ~ "2-4 yr",
+                                       age < 12 ~ "5-11 yr",
+                                       age < 18 ~ "12-17 yr",
+                                       age >= 18 ~ "18-49 yr"),
+         age_cat = fct_relevel(age_cat,"18-49 yr"))
+  
+  
+  tv_vars <- names(dat_current)[startsWith(names(dat_current), "primary_within_")]
+
+  cox_formula <- reformulate(
+    c(tv_vars, "age_cat", "sex", "hh_children_cat", "hh_members_cat", "attends_dsj", "study_region"),
+    response = quote(Surv(tstart, tstop, status))
+  )
+  
+  dat_current <- as.data.frame(dat_current)
+  
+  vars <- all.vars(dat_current)
+  # sum(!complete.cases(dat_current[, dat_current]))
+
+  cox_fit <- coxphf(cox_formula, data = dat_current)
+  
+  return(cox_fit)
+  
+}
+```
+
+## For reinfection
+
+```{r eval=F}
 run_tv_model_reinfection <- function(primary_one_row_secondary_each_col,
                                      outcome_pathogen,
                                      washout_180){
@@ -569,7 +642,6 @@ run_tv_model_first_infection_age_strat <- function(primary_one_row_secondary_eac
                                          outcome_pathogen,
                                          washout_180,
                                          age_ref_levels = c("< 5 yr", "5-11 yr", "12-17 yr", "18-49 yr")){
-                                                       #     "12-17 yr", "18-49 yr")) {
 
   other_pathogens <- all_pathogens[-which(all_pathogens == outcome_pathogen)]
 
@@ -610,14 +682,7 @@ run_tv_model_first_infection_age_strat <- function(primary_one_row_secondary_eac
                                age < 12  ~ "5-11 yr",
                            age < 18  ~ "12-17 yr",
                            age >= 18 ~ "18-49 yr"
-                         # age < 14   ~ "5-13",
-                        #  age >= 14  ~ "14-50"
                         ))
-      # age_cat = case_when(age < 2   ~ "6 mo-1 yr",
-      #                     age < 5   ~ "2-4 yr",
-      #                     age < 12  ~ "5-11 yr",
-      #                     age < 18  ~ "12-17 yr",
-      #                     age >= 18 ~ "18-49 yr"))
 
 
   tv_vars <- names(dat_current)[startsWith(names(dat_current), "primary_within_")]
@@ -656,54 +721,6 @@ tidy_age_specific <- function(fits) {
 }
 ```
 
-```{r}
-results_tv_cox_first_infection_age_strat <-
-  all_pathogens |>
-  purrr::set_names() |>
-  purrr::map(
-    \(p) run_tv_model_first_infection_age_strat(
-      primary_one_row_secondary_each_col = porsec_before_correction_14,
-      outcome_pathogen = p,
-      washout_180 = FALSE
-    ),
-    .progress = TRUE
-  )
-
-
-coef_age_strat <-
-  results_tv_cox_first_infection_age_strat |>
-  purrr::imap_dfr(\(fits, outcome) {
-    tidy_age_specific(fits) |>
-      mutate(outcome = outcome, .before = 1)
-  })
-
-saveRDS(coef_age_strat, here::here("output/coef_age_strat.rds"))
-
-```
-
-```{r}
-results_tv_cox_first_infection_age_strat_asyx <-
-  all_pathogens |>
-  purrr::set_names() |>
-  purrr::map(
-    \(p) run_tv_model_first_infection_age_strat(
-      primary_one_row_secondary_each_col = porsec_asyx_14,
-      outcome_pathogen = p,
-      washout_180 = FALSE
-    ),
-    .progress = TRUE
-  )
-
-
-coef_age_strat_asyx <-
-  results_tv_cox_first_infection_age_strat_asyx |>
-  purrr::imap_dfr(\(fits, outcome) {
-    tidy_age_specific(fits) |>
-      mutate(outcome = outcome, .before = 1)
-  })
-
-saveRDS(coef_age_strat_asyx, here::here("output/coef_age_strat_asyx.rds"))
-```
 
 ## function to Run TV cox models for first and re-infection
 
@@ -733,40 +750,18 @@ run_all_tv_models <- function(primary_one_row_secondary_each_col) {
       )
     ) |>
     set_names(all_pathogens)
-  
-  # results_tv_cox_reinfection_washout_180 <-
-  #   map(
-  #     all_pathogens_list,
-  #     ~ run_tv_model_reinfection(
-  #       primary_one_row_secondary_each_col,
-  #       .x,
-  #       washout_180 = TRUE
-  #     )
-  #   ) |>
-  #   set_names(all_pathogens)
-  # 
-  # results_tv_cox_reinfection <-
-  #   map(
-  #     all_pathogens_list,
-  #     ~ run_tv_model_reinfection(
-  #       primary_one_row_secondary_each_col,
-  #       .x,
-  #       washout_180 = FALSE
-  #     )
-  #   ) |>
-  #   set_names(all_pathogens)
+
   
   # Return all results as a named list
   list(
     first_infection_washout_180 = results_tv_cox_first_infection_washout_180,
-    first_infection = results_tv_cox_first_infection #,
-  #  reinfection_washout_180 = results_tv_cox_reinfection_washout_180,
-  #  reinfection = results_tv_cox_reinfection
+    first_infection = results_tv_cox_first_infection 
   )
 }
 
 
 ```
+
 
 # Sequentially run and save each slightly different results data frame.
 
@@ -777,49 +772,84 @@ out_dir <- "output"
 ```{r}
 results_before_correction_14 <- run_all_tv_models(porsec_before_correction_14)
 saveRDS(results_before_correction_14, here::here(out_dir, "results_before_correction_14.rds"))
-```
 
-```{r}
 results_21 <- run_all_tv_models(porsec_21)
 saveRDS(results_21, here::here(out_dir, "results_21.rds"))
-```
 
-```{r}
 results_28 <- run_all_tv_models(porsec_28)
 saveRDS(results_28, here::here(out_dir, "results_28.rds"))
-```
 
-```{r eval=F}
 results_collapsed_14 <- run_all_tv_models(porsec_collapsed_14)
 saveRDS(results_collapsed_14, here::here(out_dir, "results_collapsed_14.rds"))
-```
 
-```{r eval=F}
 results_collapsed_28 <- run_all_tv_models(porsec_collapsed_28)
 saveRDS(results_collapsed_28, here::here(out_dir, "results_collapsed_28.rds"))
-```
 
-```{r eval=F}
 results_asyx_14 <- run_all_tv_models(porsec_asyx_14)
 saveRDS(results_asyx_14, here::here(out_dir, "results_asyx_14.rds"))
 ```
 
+## Age-interaction estimates 
+
+### without asymptomatics included
+
+
 ```{r}
-results_corrected_14 <- run_all_tv_models(porsec_corrected_14)
-saveRDS(results_corrected_14, here::here(out_dir, "results_corrected_14.rds"))
+results_tv_cox_first_infection_age_strat <-
+  all_pathogens |>
+  purrr::set_names() |>
+  purrr::map(
+    \(p) run_tv_model_first_infection_age_strat(
+      primary_one_row_secondary_each_col = porsec_before_correction_14,
+      outcome_pathogen = p,
+      washout_180 = FALSE
+    ),
+    .progress = TRUE
+  )
+
+
+coef_age_strat <-
+  results_tv_cox_first_infection_age_strat |>
+  purrr::imap_dfr(\(fits, outcome) {
+    tidy_age_specific(fits) |>
+      mutate(outcome = outcome, .before = 1)
+  })
+
+saveRDS(coef_age_strat, here::here("output/coef_age_strat.rds"))
+
 ```
 
+### with asymptomatics included
+
+Decided to only save the cleaned coefs.
+
 ```{r}
-results_corrected_asyx_14 <- run_all_tv_models(porsec_corrected_asyx_14)
-saveRDS(results_corrected_asyx_14, here::here(out_dir, "results_corrected_asyx_14.rds"))
+results_tv_cox_first_infection_age_strat_asyx <-
+  all_pathogens |>
+  purrr::set_names() |>
+  purrr::map(
+    \(p) run_tv_model_first_infection_age_strat(
+      primary_one_row_secondary_each_col = porsec_asyx_14,
+      outcome_pathogen = p,
+      washout_180 = FALSE
+    ),
+    .progress = TRUE
+  )
+
+
+coef_age_strat_asyx <-
+  results_tv_cox_first_infection_age_strat_asyx |>
+  purrr::imap_dfr(\(fits, outcome) {
+    tidy_age_specific(fits) |>
+      mutate(outcome = outcome, .before = 1)
+  })
+
+saveRDS(coef_age_strat_asyx, here::here("output/coef_age_strat_asyx.rds"))
 ```
 
-### Run all the corrected files
+### Run all the corrected swab dataset files
 
 ```{r}
-library(furrr)
-library(progressr)
-
 dir.create(here::here("data/derived/matched_cox"), showWarnings = FALSE)
 cox_dir <- here::here("data/derived/matched_cox")
 
@@ -847,7 +877,7 @@ cox_files <- list.files(
   full.names = TRUE
 )
 
-
+tictoc::tic()
 with_progress({
   p <- progressor(along = porsec_files)
   
@@ -857,9 +887,8 @@ with_progress({
     p()
   }, .options = furrr_options(chunk_size = 1))
 })
+tictoc::toc()
 
-library(tidyverse)
-tmp <- read_rds(here::here("data/derived/matched_cox/cox_porsec_asyx_096.rds"))
 ```
 
 ```{r}
@@ -873,7 +902,7 @@ cox_sc2 <- map_dfr(cox_files, \(f) {
   cox_list <- readRDS(f)
   map_dfr(cox_list, \(fit) {
     if (is.null(fit)) return(NULL)
-    broom::tidy(fit, exponentiate = T) |> filter(str_detect(term, "sc2"))
+    broom::tidy(fit, exponentiate = T, conf.int = T) |> filter(str_detect(term, "sc2"))
   }, .id = "outcome")
 }, .id = "file") |>
   mutate(
@@ -885,33 +914,85 @@ cox_sc2 <- map_dfr(cox_files, \(f) {
 tictoc::toc()
 
 saveRDS(cox_sc2, here::here("output/cox_matched_all_results.rds"))
-
-
-cox_sc2 |>
-  filter(asyx == F) |>
-  mutate(term = parse_number(term)) |>
-  ggplot(aes(estimate)) +
-  geom_histogram() +
-  facet_grid(outcome ~ term) +
-  theme_bw() +
-  labs(title = "Distribution of hazard ratio estimates for SC2 exposure within ___ days",
-       subtitle = "For 100 swab data samples; asymptomatic infections not included",
-       x = "Hazard ratio estimate",
-       y = "Count") +
-  geom_vline(xintercept = 1, linetype = "dashed")
-
-
-cox_sc2 |>
-  filter(asyx == T) |>
-  mutate(term = parse_number(term)) |>
-  ggplot(aes(estimate)) +
-  geom_histogram() +
-  facet_grid(outcome ~ term) +
-  theme_bw() +
-  labs(title = "Distribution of hazard ratio estimates for SC2 exposure within ___ days",
-       subtitle = "For 100 swab data samples; asymptomatic infections included",
-       x = "Hazard ratio estimate",
-       y = "Count") +
-  geom_vline(xintercept = 1, linetype = "dashed")
 ```
+
+
+
+
+```{r}
+cox_age_dir <- here::here("data/derived/matched_cox_age_strat")
+dir.create(cox_age_dir, showWarnings = FALSE)
+
+run_tv_age_strat_safe <- possibly(
+  \(dat, pathogen) run_tv_model_first_infection_age_strat(dat, pathogen, washout_180 = FALSE),
+  otherwise = NULL
+)
+
+run_cox_age_strat_one_file <- function(f) {
+  dat <- readRDS(f)
+  fits <- map(all_pathogens_list, \(p) run_tv_age_strat_safe(dat, p)) |>
+    set_names(all_pathogens)
+  
+  # tidy immediately — age-strat fits are large, save only coefficients
+  imap_dfr(fits, \(fit, outcome) {
+    if (is.null(fit)) return(NULL)
+    tidy_age_specific(fit) |>
+      mutate(outcome = outcome, .before = 1)
+  })
+}
+
+with_progress({
+  p <- progressor(along = porsec_files)
+  
+  future_walk(porsec_files, \(f) {
+    out_f <- file.path(cox_age_dir, paste0("cox_age_strat_", basename(f)))
+    if (!file.exists(out_f)) saveRDS(run_cox_age_strat_one_file(f), out_f)
+    p()
+  }, .options = furrr_options(chunk_size = 1))
+})
+
+# read and stack all coefficient files
+coef_age_strat_mc <- list.files(cox_age_dir, full.names = TRUE) |>
+  map_dfr(\(f) {
+    readRDS(f) |>
+      mutate(
+        file = as.integer(str_extract(basename(f), "\\d+")),
+        asyx = str_detect(basename(f), "asyx"),
+        .before = 1
+      )
+  })
+
+saveRDS(coef_age_strat_mc, here::here("output/coef_age_strat_mc.rds"))
+
+```
+
+
+
+
+Use this to run this file in the background
+```{r eval=F}
+
+px <- callr::r_bg(
+  function(file) { quarto::quarto_render(file) },
+  args = list(file = here::here("code/2_fit_all_tv_models.qmd")),
+  stdout = "|",
+  stderr = "|"
+)
+
+while (px$is_alive()) {
+  out <- px$read_output_lines()
+  err <- px$read_error_lines()
+  if (length(out) > 0) cat(out, sep = "\n")
+  if (length(err) > 0) cat(err, sep = "\n")
+  Sys.sleep(0.5)
+}
+
+# flush any remaining output after process ends
+cat(px$read_output_lines(), sep = "\n")
+cat(px$read_error_lines(), sep = "\n")
+```
+
+
+
+
 

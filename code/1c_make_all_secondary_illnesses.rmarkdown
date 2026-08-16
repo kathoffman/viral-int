@@ -120,16 +120,6 @@ all_illness_episodes_mapped_asyx_14 <-
   read_rds(here::here(wd, "all_illness_episodes_mapped_asyx_14.rds")) |>
   map_illnesses()
 
-
-all_illness_episodes_mapped_corrected_14 <-
-  read_rds(here::here(wd, "all_illness_episodes_mapped_corrected_14.rds")) |>
-  map_illnesses()
-
-
-all_illness_episodes_mapped_corrected_asyx_14 <-
-  read_rds(here::here(wd, "all_illness_episodes_mapped_corrected_asyx_14.rds")) |>
-  map_illnesses()
-
 ```
 
 
@@ -203,15 +193,6 @@ extract_secondary_infections <- function(all_illness_episodes, ptid_i, patient_e
 Run function and do minimal data cleaning to the secondary infection dataframe.
 
 ```{r }
-# # Create new dataframe of all primary infections, and, if relevant, their secondary infections. One row per each new 
-# tictoc::tic()
-# all_secondary_infections_tmp <- future_map2_dfr(all_illness_episodes$ptid,
-#                                                 all_illness_episodes$any_episode_n,
-#                                                 extract_secondary_infections) 
-# tictoc::toc() # Takes about 12 seconds
-```
-
-```{r }
 # Add additional summary information to the secondary infections
 get_all_secondary_infections <- function(all_illness_episodes){
   
@@ -275,7 +256,6 @@ Now we only want one row for each primary infection, no matter how many secondar
 
 ```{r}
 make_primary_one_row_secondary <- function(all_secondary_infections){
-  
 
   all_secondary_infections |>
   group_by(ptid, 
@@ -384,7 +364,7 @@ make_primary_one_row_secondary_each_col <- function(all_secondary_infections){
 
 Takes about 30 seconds each.
 
-```{r}
+```{r eval=F}
 porsec_before_correction_14 <- all_illness_episodes_mapped_before_correction_14 |>
   get_all_secondary_infections() |>
   make_primary_one_row_secondary_each_col()
@@ -396,10 +376,7 @@ porsec_21 <- all_illness_episodes_mapped_21 |>
 porsec_28 <- all_illness_episodes_mapped_28 |>
   get_all_secondary_infections() |>
   make_primary_one_row_secondary_each_col()
-```
 
-
-```{r eval=F}
 porsec_collapsed_14 <- all_illness_episodes_mapped_collapsed_14 |>
   get_all_secondary_infections() |>
   make_primary_one_row_secondary_each_col()
@@ -413,40 +390,16 @@ porsec_asyx_14 <- all_illness_episodes_mapped_asyx_14|>
   make_primary_one_row_secondary_each_col()
 ```
 
-
-```{r}
-tictoc::tic()
-porsec_corrected_14 <- all_illness_episodes_mapped_corrected_14 |>
-  get_all_secondary_infections() |>
-  make_primary_one_row_secondary_each_col()
-tictoc::toc() # take about 30 seconds each
-
-
-tictoc::tic()
-porsec_corrected_asyx_14 <- all_illness_episodes_mapped_corrected_asyx_14 |>
-  get_all_secondary_infections() |>
-  make_primary_one_row_secondary_each_col()
-tictoc::toc() # take about 30 seconds each
-```
 ## Save all the primary one row secondary each col (`porsec`) data frames
 
-```{r}
+```{r eval=F}
 saveRDS(porsec_before_correction_14, here::here(wd, "porsec_before_correction_14.rds"))
 saveRDS(porsec_21, here::here(wd, "porsec_21.rds"))
 saveRDS(porsec_28, here::here(wd, "porsec_28.rds"))
-```
 
-
-```{r eval=F}
 saveRDS(porsec_collapsed_14, here::here(wd, "porsec_collapsed_14.rds"))
 saveRDS(porsec_collapsed_28, here::here(wd, "porsec_collapsed_28.rds"))
 saveRDS(porsec_asyx_14, here::here(wd, "porsec_asyx_14.rds"))
-```
-
-
-```{r}
-saveRDS(porsec_corrected_14, here::here(wd, "porsec_corrected_14.rds"))
-saveRDS(porsec_corrected_asyx_14, here::here(wd, "porsec_corrected_asyx_14.rds"))
 ```
 
 ### Get porsec for **all** the corrected swabs
@@ -536,27 +489,32 @@ with_progress({
 
 ```
 
-```{r}
-library(progressr)
 
-handlers(global = TRUE)      # once per session
-handlers("cli")              # or "txtprogressbar", or "progress"
 
-with_progress({
-  p <- progressor(steps = length(drop_ids_list))
-  
-  walk(seq_along(drop_ids_list), \(i) {
-    res <- run_one_match(
-      i, drop_ids_list, dat_swab_minimum,
-      ptid_illness_grid, ptid_illness_asyx_grid,
-      case_free_days = 14
-    )
-    saveRDS(res, file.path(here::here("data/derived/illness_episodes_corrected"),
-                           sprintf("match_%03d.rds", i)))
-    p(sprintf("match %03d", i))
-  })
-})
+Use this to run this file in the background
+```{r eval=F}
+
+px <- callr::r_bg(
+  function(file) { quarto::quarto_render(file) },
+  args = list(file = here::here("code/1c_make_all_secondary_illnesses.qmd")),
+  stdout = "|",
+  stderr = "|"
+)
+
+while (px$is_alive()) {
+  out <- px$read_output_lines()
+  err <- px$read_error_lines()
+  if (length(out) > 0) cat(out, sep = "\n")
+  if (length(err) > 0) cat(err, sep = "\n")
+  Sys.sleep(0.5)
+}
+
+# flush any remaining output after process ends
+cat(px$read_output_lines(), sep = "\n")
+cat(px$read_error_lines(), sep = "\n")
 ```
+
+
 
 
 

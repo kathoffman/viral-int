@@ -732,7 +732,6 @@ ggsave(
 )
 ```
 
-
 ```{r fig.height=9}
 (pA1 / pB / pC) +
     plot_layout(guides = "collect", heights = c(1, 4, 4)) &

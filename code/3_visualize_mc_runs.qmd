@@ -1,0 +1,424 @@
+---
+title: "Results for all time-varying cox models"
+format:
+  html:
+    code-fold: true
+    code-summary: "Show code"
+    df_print: kable
+    toc: true
+    toc-depth: 3
+editor: visual
+---
+
+## Settings and libraries
+
+```{r}
+knitr::opts_chunk$set(echo = T, warning=F, message=F)
+```
+
+```{r message=F, warning=F}
+pacman::p_load(tidyverse,
+               lubridate,
+               data.table,
+               RCurl, 
+               conflicted, # Handles naming conflicts between packages
+               waldo, 
+               arsenal,  # Useful for testing, comparison, and data wrangling
+               survival, 
+               survminer, # Used for survival analysis and plotting
+               janitor, 
+               GGally,     # Used for data cleaning and visualization
+               # tidylog,
+               sas7bdat, # Log transformations and SAS file support
+               gt,
+               patchwork,
+               gtsummary, # Used for summarizing data and creating tables
+               furrr,  
+               glmnet,
+               tictoc,
+               future,            # Parallelization
+               ggstance, # position_dodgev
+               gee, broom)          # Generalized estimating equations and tidying model results
+
+set.seed(7)
+
+plan(multisession)
+
+# Resolving conflicts by prioritizing `tidylog` functions for logging transformations
+conflict_prefer_all("tidylog")
+
+# Ensure that the `dplyr::filter` function is preferred in case of conflicts
+conflicts_prefer(dplyr::filter)
+conflicts_prefer(ggplot2::geom_errorbarh)
+```
+
+#### Load previously created datasets
+
+```{r}
+out_dir <- "output"
+```
+
+```{r}
+# read in the original results -- list form
+results_before_correction_14 <- read_rds(here::here(out_dir, "results_before_correction_14.rds"))
+results_asyx_14 <-  read_rds(here::here(out_dir, "results_asyx_14.rds"))
+
+# read in all the simulated results
+cox_sc2 <- read_rds(here::here(out_dir, "cox_matched_all_results.rds"))
+```
+
+# Data cleaning for plots
+
+```{r}
+make_coef_df <- function(result) {
+  map2_dfr(
+    result,
+    names(result),
+    \(fit, outcome_name) {
+      n_events <- fit$nevent
+      tidy(fit, exponentiate = TRUE, conf.int = TRUE) |>
+        filter(term != "(Intercept)") |>
+        mutate(
+          outcome = outcome_name,
+          n_events = n_events,
+          days = readr::parse_number(term),
+          exposure_type = case_when(
+            str_detect(term, "^primary_within_") ~
+              str_remove(term, "^primary_within_[0-9]+d_"),
+            TRUE ~ "Baseline covariates"
+          )
+        )
+    }
+  ) |>
+    mutate(hazard_ratio = estimate) |>
+    group_by(outcome) |>
+    mutate(
+      p.adj = p.adjust(p.value, method = "BH"),
+      significant = p.adj < 0.05
+    ) |>
+    ungroup()
+}
+
+make_log_hr_df <- function(result) {
+  map2_dfr(
+    result,
+    names(result),
+    \(fit, outcome_name) {
+
+      n_events <- fit$nevent
+
+      tidy(fit, conf.int = TRUE) |>
+        filter(term != "(Intercept)") |>
+        mutate(
+          outcome = outcome_name,
+          n_events = n_events,
+          days = readr::parse_number(term),
+          exposure_type = case_when(
+            str_detect(term, "^primary_within_") ~
+              str_remove(term, "^primary_within_[0-9]+d_"),
+            TRUE ~ "Baseline covariates"
+          )
+        )
+    }
+  ) |>
+    mutate(log_hazard_ratio = estimate)
+}
+
+coef_gt_tbl <- function(coef_df) {
+
+  coef_df |>
+    select(-n_events) |>
+    filter(exposure_type != "Baseline covariates") |>
+    transmute(
+      Outcome = outcome,
+      Exposure = paste(exposure_type, "within past", days, "days"),
+      `HR (95% CI)` = sprintf(
+        "%.2f (%.2f\u2013%.2f)",
+        hazard_ratio, conf.low, conf.high
+      ),
+      `P value` = p.value,
+      # `N Outcomes` = n_events
+    ) |>
+   # group_by(Outcome) |>
+    gt::gt() |>
+    gt::fmt(
+      columns = `P value`,
+      fns = function(x) ifelse(
+        is.na(x),
+        "",
+        ifelse(x < 0.001, "<0.001", sprintf("%.3f", x))
+      )
+    ) |>
+    gt::cols_align(
+      align = "center",
+      columns = c(`HR (95% CI)`, `P value`)
+    ) |>
+    gt::cols_align(
+      align = "left",
+      columns = c(Outcome, Exposure)
+    ) |>
+    gt::tab_style(
+      style = gt::cell_text(weight = "bold"),
+      locations = gt::cells_body(columns = Exposure)
+    ) |>
+    gt::opt_row_striping() |>
+    gt::tab_header(
+      title = gt::md("**Time-varying Cox model results**")
+    ) |>
+    gt::tab_options(
+      table.font.size = gt::px(14),
+      heading.title.font.size = gt::px(16),
+      column_labels.font.weight = "bold",
+      data_row.padding = gt::px(6)
+    )
+}
+```
+
+## Results table
+
+::: {.panel-tabset}
+
+
+```{r}
+hr_colours <- c("#053061", "#2166AC", "#4393C3", "#92C5DE", "#D1E5F0",
+                "#FFFFFF", "#FDDBC7", "#F4A582", "#D6604D", "#B2182B", "#67001F")
+hr_values  <- c(0, 0.25, 0.5, 0.67, 0.83, 1, 1.2, 1.5, 2, 2.75, 4)
+
+hr_pal <- scales::gradient_n_pal(
+  colours = hr_colours,
+  values  = scales::rescale(hr_values, from = c(0, 4))
+)
+
+hr_fn <- function(x) {
+  hr_pal(scales::rescale(scales::squish(x, c(0, 4)), from = c(0, 4)))
+}
+
+is_ne <- function(x) grepl("^0\\.00 \\(0\\.00, 0\\.00\\)$", x)
+
+pathogen_order <- c("SC2", "RSV", "FLU", "ADV", "EV", "RV", "HCOV", "HMPV", "HPIV")
+
+window_labels <- c("7" = "1\u20137", "14" = "8\u201314", "30" = "15\u201330",
+                   "60" = "31\u201360", "90" = "61\u201390", "180" = "91\u2013180")
+
+age_order <- c("< 5 yr", "5-12 yr", "13-17 yr", "18-49 yr")
+
+make_hr_table <- function(results,
+                          title,
+                          subtitle = NULL,
+                          alpha = 0.05,
+                          footnote = paste(
+                            "Cell shading reflects the hazard ratio: navy below 1, white at 1,",
+                            "red above 1, clamped at 4. Bold cells indicate p <", alpha,
+                            "; italicised cells were not estimable (no events in the window)."
+                          )) {
+
+  coefs <-
+    results |>
+    make_coef_df() |>
+    filter(str_detect(term, "primary_within")) |>
+    mutate(
+      outcome  = fct_relevel(outcome, pathogen_order),
+      exposure = fct_recode(
+        fct_relevel(factor(toupper(exposure_type)), pathogen_order),
+        "SC2*" = "SC2"
+      ),
+      values   = sprintf("%.2f (%.2f, %.2f)", hazard_ratio, conf.low, conf.high)
+    )
+
+  vals_wide <-
+    coefs |>
+    pivot_wider(
+      id_cols     = c(outcome, exposure),
+      names_from  = days,
+      values_from = values,
+      names_glue  = "days_{days}"
+    ) |>
+    arrange(outcome, exposure)
+
+  pvals_wide <-
+    coefs |>
+    pivot_wider(
+      id_cols     = c(outcome, exposure),
+      names_from  = days,
+      values_from = p.value,
+      names_glue  = "p_days_{days}"
+    )
+
+  days_present <- sort(unique(coefs$days))
+  est_cols     <- paste0("days_", days_present)
+
+  tbl_dat <-
+    vals_wide |>
+    left_join(pvals_wide, by = c("outcome", "exposure")) |>
+    mutate(across(
+      all_of(est_cols),
+      ~ as.numeric(sub(" .*", "", .x)),
+      .names = "hr_{.col}"
+    )) |>
+    relocate(starts_with(c("hr_", "p_")), .after = last_col())
+
+  gt_tbl <-
+    tbl_dat |>
+    gt(groupname_col = "outcome", rowname_col = "exposure") |>
+    cols_label(.list = setNames(
+      as.list(unname(window_labels[as.character(days_present)])),
+      est_cols
+    )) |>
+    tab_spanner(label = "Exposure window (days)", columns = all_of(est_cols)) |>
+    tab_stubhead(label = "Exposure")
+
+  for (cc in est_cols) {
+    gt_tbl <- gt_tbl |>
+      data_color(
+        columns        = paste0("hr_", cc),
+        target_columns = all_of(cc),
+        fn             = hr_fn,
+        autocolor_text = TRUE
+      )
+  }
+
+  for (cc in est_cols) {
+    ne_rows <- which(is_ne(tbl_dat[[cc]]))
+    if (length(ne_rows)) {
+      gt_tbl <- gt_tbl |>
+        tab_style(
+          style     = cell_text(style = "italic"),
+          locations = cells_body(columns = all_of(cc), rows = ne_rows)
+        )
+    }
+  }
+
+  for (cc in est_cols) {
+    sig_rows <- which(
+      tbl_dat[[paste0("p_", cc)]] < alpha & !is_ne(tbl_dat[[cc]])
+    )
+    if (length(sig_rows)) {
+      gt_tbl <- gt_tbl |>
+        tab_style(
+          style     = cell_text(weight = "bold"),
+          locations = cells_body(columns = all_of(cc), rows = sig_rows)
+        )
+    }
+  }
+
+  gt_tbl |>
+    cols_hide(columns = starts_with(c("hr_", "p_"))) |>
+    cols_align(align = "center", columns = all_of(est_cols)) |>
+    text_transform(
+      locations = cells_row_groups(),
+      fn = \(x) paste0("Outcome: Incident ", x)
+    ) |>
+    tab_header(
+      title    = md(paste0("**", title, "**")),
+      subtitle = if (!is.null(subtitle)) md(subtitle) else NULL
+    ) |>
+     tab_footnote(footnote = footnote) |>
+    tab_footnote(footnote = paste(
+      "*Post-infection SARS-CoV-2 was sampled at a higher rate than",
+      "other pathogens due to study protocol."
+    )) |>
+    tab_options(
+      table.font.size            = px(10),
+      data_row.padding           = px(2),
+      row_group.font.weight      = "bold",
+      row_group.background.color = "#F7F7F7",
+      column_labels.font.weight  = "bold",
+      table.border.top.style     = "hidden"
+    )
+}
+```
+
+```{r}
+cox_sc2 |>
+  filter(asyx == F) |>
+  mutate(term = parse_number(term)) |>
+  filter(term < 60) |>
+  ggplot(aes(estimate)) +
+  geom_histogram() +
+  facet_grid(outcome ~ term) +
+  theme_bw() +
+  labs(title = "Distribution of hazard ratio estimates for SC2 exposure within ___ days",
+       subtitle = "For 500 swab data samples; asymptomatic infections not included",
+       x = "Hazard ratio estimate",
+       y = "Count") +
+  geom_vline(xintercept = 1, linetype = "dashed")
+
+
+cox_sc2 |>
+  filter(asyx == F) |>
+  mutate(term = parse_number(term)) |>
+  filter(term < 60) |>
+  ggplot(aes(factor(term), estimate)) +
+  geom_boxplot(outlier.color=NA, width=.2) +
+  geom_jitter(size=.5, alpha=.5) +
+  facet_wrap(~outcome) +
+  theme_bw() +
+  labs(title = "Distribution of hazard ratio estimates for SC2 exposure within ___ days",
+       subtitle = "For 500 swab data samples; asymptomatic infections not included",
+       x = "Hazard ratio estimate",
+       y = "aHR Estimate") +
+  geom_vline(xintercept = 1, linetype = "dashed") +
+  theme(axis.title.y = element_text(angle=0, vjust=.5))
+
+
+cox_sc2 |>
+  filter(asyx == T) |>
+  mutate(term = parse_number(term)) |>
+  ggplot(aes(estimate)) +
+  geom_histogram() +
+  facet_grid(outcome ~ term) +
+  theme_bw() +
+  labs(title = "Distribution of hazard ratio estimates for SC2 exposure within ___ days",
+       subtitle = "For 500 swab data samples; asymptomatic infections included",
+       x = "Hazard ratio estimate",
+       y = "Count") +
+  geom_vline(xintercept = 1, linetype = "dashed")
+```
+
+```{r}
+# one row per panel
+sc2_orig <- results_before_correction_14$first_infection |>
+  make_coef_df() |>
+  filter(exposure_type == "sc2") |>
+  mutate(term = parse_number(term)) |>
+  filter(term < 60) |>
+  select(outcome, term, estimate, conf.low, conf.high) # |>
+  #mutate(conf.low  = pmax(conf.low, 0),
+  #       conf.high = pmin(conf.high, 3.5))   # clamp to panel range
+
+sc2_resamp <- cox_sc2 |>
+  filter(asyx == F) |>
+  mutate(term = parse_number(term)) |>
+  filter(term < 60) 
+
+sc2_resamp_medians <-
+  sc2_resamp |>
+  group_by(term, outcome) |>
+  summarize(median = median(estimate),
+            median_ci_low = median(conf.low), 
+            median_ci_high = median(conf.high),
+            perc_ci_low = quantile(estimate, .025),
+            perc_ci_high = quantile(estimate, .975)
+            )
+
+sc2_resamp |>
+  ggplot(aes(estimate)) +
+  geom_rect(data = sc2_orig,
+            aes(xmin = conf.low, xmax = conf.high, ymin = -Inf, ymax = Inf),
+            inherit.aes = FALSE, fill = "#2166AC", alpha = 0.15) +
+  geom_histogram(fill = "grey55", colour = NA) +
+  # geom_density() +
+  geom_vline(xintercept = 1, linetype = "dashed") +
+  geom_vline(data = sc2_orig, aes(xintercept = estimate),
+             colour = "#2166AC", linewidth = 0.6) +
+  facet_grid(outcome ~ term) +
+  coord_cartesian(xlim = c(0, 3.5)) +
+  theme_bw() +
+  labs(title = "Distribution of hazard ratio estimates for SC2 exposure within ___ days",
+       subtitle = "For 500 swab data samples; asymptomatic infections not included",
+       caption = "Blue line: original estimate before resampling; band: 95% CI",
+       x = "Hazard ratio estimate",
+       y = "Count") +
+  geom_vline(xintercept = 1, linetype = "dashed")
+```
+

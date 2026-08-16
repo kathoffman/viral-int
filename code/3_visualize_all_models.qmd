@@ -65,13 +65,9 @@ results_28 <-  read_rds(here::here(out_dir, "results_28.rds"))
 results_collapsed_14 <-  read_rds(here::here(out_dir, "results_collapsed_14.rds"))
 results_collapsed_28 <-  read_rds(here::here(out_dir, "results_collapsed_28.rds"))
 results_asyx_14 <-  read_rds(here::here(out_dir, "results_asyx_14.rds"))
-results_corrected_14 <-  read_rds(here::here(out_dir, "results_corrected_14.rds"))
-results_corrected_asyx_14 <-  read_rds(here::here(out_dir, "results_corrected_asyx_14.rds"))
-
 ```
 
 # Data cleaning for plots
-
 
 ```{r}
 make_coef_df <- function(result) {
@@ -180,21 +176,7 @@ coef_gt_tbl <- function(coef_df) {
 
 ## Results table
 
-::: {.panel-tabset}
-
-### Original (14 days) NO CORRECTION
-
-```{r eval=F}
-results_before_correction_14$first_infection |>
-  make_coef_df() |>
-  coef_gt_tbl()
-```
-
-## Make colored table for primary analysis only
-
-
-## Make colored table for any analysis...
-
+::: panel-tabset
 ```{r}
 hr_colours <- c("#053061", "#2166AC", "#4393C3", "#92C5DE", "#D1E5F0",
                 "#FFFFFF", "#FDDBC7", "#F4A582", "#D6604D", "#B2182B", "#67001F")
@@ -344,90 +326,56 @@ make_hr_table <- function(results,
 }
 ```
 
+## Original (14 days) NO CORRECTION
+
 ```{r}
-tbl_primary_a <- make_hr_table(
-  results_corrected_14$first_infection,
+st1a <-
+  make_hr_table(
+  results_before_correction_14$first_infection,
   title = "Primary analysis: symptomatic infections only"
 )
 
-tbl_primary_b <- make_hr_table(
-  results_corrected_asyx_14$first_infection,
+st1a
+
+ gtsave(st1a,
+         here::here(paste0("output/tbl_hr_primary.png")),
+         expand = 10, vwidth = 700)
+```
+
+### Asymptomatics included
+
+```{r}
+st1b <- make_hr_table(
+  results_asyx_14$first_infection,
   title = "Primary analysis: asymptomatic infections included for SC2, RSV, and FLU"
 )
 
-# gtsave(tbl_primary_a, here::here("output/tbl_primary_a.png"), expand = 10, vwidth = 1400)
-# gtsave(tbl_primary_b, here::here("output/tbl_primary_b.png"), expand = 10, vwidth = 1400)
-
+st1b
 ```
-
 
 ### 21 days
 
-
 ```{r}
-tbl_primary_a <- make_hr_table(
+make_hr_table(
   results_21$first_infection,
   title = "Sensitivity analysis: 21 day case-free illness episode definition"
 )
 ```
 
-
 ### 28 days
 
-
 ```{r}
-tbl_primary_a <- make_hr_table(
+make_hr_table(
   results_28$first_infection,
   title = "Sensitivity analysis: 28 day case-free illness episode definition"
 )
 ```
-
-<!-- ### Collapsed, 14 days -->
-
-<!-- ```{r eval=F} -->
-<!-- results_collapsed_14$first_infection |> -->
-<!--   make_coef_df() |> -->
-<!--   coef_gt_tbl() -->
-<!-- ``` -->
-
-<!-- ### Collapsed, 28 days -->
-
-<!-- ```{r eval=F} -->
-<!-- results_collapsed_28$first_infection |> -->
-<!--   make_coef_df() |> -->
-<!--   coef_gt_tbl() -->
-<!-- ``` -->
-
-<!-- ### Asymptomatics included, 14 days -->
-
-<!-- ```{r} -->
-<!-- results_asyx_14$first_infection |> -->
-<!--   make_coef_df() |> -->
-<!--   coef_gt_tbl() -->
-<!-- ``` -->
-
-<!-- ### Oversampling corrected, 14 days -->
-
-<!-- ```{r} -->
-<!-- results_corrected_14$first_infection |> -->
-<!--   make_coef_df() |> -->
-<!--   coef_gt_tbl() -->
-<!-- ``` -->
-
-<!-- ### Oversampling corrected, asex_ 14 days -->
-
-<!-- ```{r} -->
-<!-- results_corrected_asyx_14$first_infection |> -->
-<!--   make_coef_df() |> -->
-<!--   coef_gt_tbl() -->
-<!-- ``` -->
-
 :::
 
 # Make outcome and exposure labels for plotting
 
 ```{r fig.height = 8 }
-coef_df_holdin <- make_coef_df(results_corrected_14$first_infection)
+coef_df_holdin <- make_coef_df(results_before_correction_14$first_infection)
 
 exposure_labels <-
   data.frame(
@@ -651,7 +599,6 @@ make_paneled_heatmap <- function(results_a,
 }
 ```
 
-
 ## Combined heatmaps
 
 ### Figure 4 - primary analysis
@@ -708,14 +655,13 @@ ggsave(
 )
 ```
 
-
 ### sensitivity analysis - washout interval of 180 days
 
 ```{r fig.height=10}
 fig_sens_washout <-
   make_paneled_heatmap(
-    results_a    = results_corrected_14$first_infection_washout_180,
-    results_b    = results_corrected_asyx_14$first_infection_washout_180,
+    results_a    = results_before_correction_14$first_infection_washout_180,
+    results_b    = results_asyx_14$first_infection_washout_180,
     title_a      = "Sensitivity analysis: 180 day washout period",
     subtitle_a   = "Symptomatic illnesses only",
     title_b      = "Sensitivity analysis: 180 day washout period",
@@ -737,8 +683,7 @@ ggsave(
 
 ## Heatmap
 
-::: {.panel-tabset}
-
+::: panel-tabset
 ### Original (14 days) NO CORRECTION
 
 ```{r eval=F}
@@ -794,10 +739,9 @@ results_collapsed_28$first_infection |>
   make_heatmap()
 ```
 
-
 ### Asymptomatics included, 14 days NO CORRECTION
 
-```{r eval=F}
+```{r}
 #| fig-width: 7
 #| fig-height: 6
 
@@ -806,32 +750,9 @@ results_asyx_14$first_infection |>
   make_heatmap()
 ```
 
-### Oversampling correcteD
-
-```{r eval=F}
-#| fig-width: 7
-#| fig-height: 6
-
-results_corrected_14$first_infection |>
-   make_heatmap_df() |>
-  make_heatmap()
-```
-
-### Oversampling corrected, asyx included
-
-```{r eval=F}
-#| fig-width: 7
-#| fig-height: 6
-
-results_corrected_asyx_14$first_infection |>
-   make_heatmap_df() |>
-  make_heatmap()
-```
-
-
 ### Original (14 days) NO CORRECTION with 180 day washout
 
-```{r eval=F}
+```{r}
 #| fig-width: 7
 #| fig-height: 6
 
@@ -839,389 +760,215 @@ results_before_correction_14$first_infection_washout_180 |>
   make_heatmap_df() |>
   make_heatmap()
 ```
-
-
-### Oversampling corrected, 14 days, with 180 day washout
-
-```{r eval=F}
-#| fig-width: 7
-#| fig-height: 6
-
-results_corrected_14$first_infection_washout_180 |>
-  make_heatmap_df() |>
-  make_heatmap()
-```
-
-### Oversampling corrected, 14 days, asyx included, with 180 day washout
-
-```{r eval=F}
-#| fig-width: 7
-#| fig-height: 6
-
-results_corrected_asyx_14$first_infection_washout_180 |>
-  make_heatmap_df() |>
-  make_heatmap()
-```
-
-
 :::
 
-
-<!-- ```{r fig.height = 6} -->
-
-
-<!-- ``` -->
-
-<!-- ```{r} -->
-<!-- pos <- position_dodge(width = .8) -->
-
-<!-- dat_forest <- -->
-<!--   coef_df_first_infection |> -->
-<!--   filter(exposure_type %in% c("sc2","rsv","flu")) |> -->
-<!--   mutate(exposure_pathogen = case_when( -->
-<!--      exposure_type == "sc2" ~ "SARS-CoV-2", -->
-<!--          exposure_type == "flu" ~ "Influenza", -->
-<!--      exposure_type == "rsv" ~ "RSV", -->
-<!-- TRUE ~ exposure_type -->
-<!--   )) |> -->
-<!--   mutate(outcome_pathogen = case_when( -->
-<!--     outcome == "SC2" ~ "SARS-CoV-2", -->
-<!--     outcome == "ADV" ~ "Adenovirus", -->
-<!--     outcome == "FLU" ~ "Influenza", -->
-<!--     outcome == "HPIV" ~ "H. Parainfluenza", -->
-<!--     outcome == "HCOV" ~ "H. Coronavirus", -->
-<!--     outcome == "EV" ~ "Enterovirus", -->
-<!--     outcome == "RV" ~ "Rhinovirus", -->
-<!--     outcome == "HMPV" ~ "H. Metapneumovirus", -->
-<!--     TRUE ~ outcome -->
-<!--     )) |> -->
-<!--   mutate(outcome_pathogen = factor(outcome_pathogen), -->
-<!--           # NEW STUFF -->
-<!--     conf.high.trunc = pmin(conf.high, 5), -->
-<!--     upper_exceeds = conf.high > 5) |> -->
-<!--   filter(!str_detect(term, "7")) |> -->
-<!--   filter(!str_detect(term, "14")) |> -->
-<!--   mutate(term = str_remove_all(str_remove_all(str_remove_all(term, "_sc2"),"_flu"),"_rsv" )) |> -->
-<!--   mutate(term_label = fct_relabel( -->
-<!--       term, -->
-<!--       ~ c( -->
-<!--         "primary_within_7d"  = "1-7", -->
-<!--         "primary_within_14d" = "8-14", -->
-<!--         "primary_within_30d" = "15-30", -->
-<!--         "primary_within_60d" = "31-60", -->
-<!--         "primary_within_90d" = "61-90", -->
-<!--         "primary_within_180d" = "91-180" -->
-<!--       )[.x] -->
-<!--     ))|> -->
-<!--   mutate(term_label = fct_relevel(term_label, "15-30", -->
-<!--                                   "31-60", "61-90","91-180")) -->
-<!--   #mutate(term_label = fct_rev(factor(term_label))) |> -->
-
-<!-- pos <- position_dodgev(height = 1) -->
-<!-- ``` -->
-
-<!-- ### Colored forest plot -->
-
-<!-- ```{r fig.height=6, fig.width=6} -->
-<!-- p <- dat_forest |> -->
-<!--   ggplot( -->
-<!--     aes( -->
-<!--       x = hazard_ratio, -->
-<!--       y = term_label, -->
-<!--       color = outcome_pathogen, -->
-<!--       shape = outcome_pathogen, -->
-<!--       group = outcome_pathogen, -->
-<!--       xmin = conf.low, -->
-<!--       xmax = conf.high.trunc -->
-<!--     ) -->
-<!--   ) + -->
-
-<!--   # reference line -->
-<!--   geom_vline( -->
-<!--     xintercept = 1, -->
-<!--     linetype = "dashed", -->
-<!--     linewidth = 0.5, -->
-<!--     color = "gray40" -->
-<!--   ) + -->
-
-<!--   # estimates + CI -->
-<!--   geom_errorbarh( -->
-<!--     height = 0, -->
-<!--     linewidth = 1, -->
-<!--     position = pos -->
-<!--   ) + -->
-
-<!--   geom_point( -->
-<!--     position = pos, -->
-<!--     size = 2.8, -->
-<!--     stroke = 1 -->
-<!--   ) + -->
-
-<!--   # facets -->
-<!--   facet_grid( -->
-<!--     term_label ~ exposure_pathogen, -->
-<!--     switch = "y", -->
-<!--     scales = "free_y" -->
-<!--   ) + -->
-
-<!--   # scales -->
-<!--   scale_x_continuous( -->
-<!--     limits = c(0, 5), -->
-<!--     breaks = seq(0, 5, 1), -->
-<!--     expand = expansion(mult = c(0.01, 0.03)) -->
-<!--   ) + -->
-
-<!--   scale_shape_manual(values = c( -->
-<!--     16, 17, 15, -->
-<!--     1, 2, 0, -->
-<!--     18, 8, 4 -->
-<!--   )) + -->
-
-<!--   scale_color_manual(values = c( -->
-<!--     "#4E79B9", -->
-<!--     "#E15759", -->
-<!--     "#59A14F", -->
-<!--     "#F28E2B", -->
-<!--     "#B07AA1", -->
-<!--     "#76B7B2", -->
-<!--     "#EDC948", -->
-<!--     "#9C755F", -->
-<!--     "#FF9DA7" -->
-<!--   )) + -->
-
-<!--   # labels -->
-<!--   labs( -->
-<!--     x = "Adjusted hazard ratio (95% CI)", -->
-<!--     y = NULL, -->
-<!--     title = "Adjusted hazard ratios for secondary symptomatic viral infection", -->
-<!--     subtitle = "Association between recent symptomatic viral infection and risk of subsequent symptomatic infection", -->
-<!--     color = "Secondary\nsymptomatic\ninfection", -->
-<!--     shape = "Secondary\nsymptomatic\ninfection" -->
-<!--   ) + -->
-
-<!--   # clean theme -->
-<!--   theme_bw(base_size = 11) + -->
-
-<!--   theme( -->
-<!--     panel.grid.major.y = element_blank(), -->
-<!--     panel.grid.minor = element_blank(), -->
-
-<!--     strip.background = element_blank(), -->
-<!--     strip.text.x = element_text( -->
-<!--       face = "bold", -->
-<!--       size = 11 -->
-<!--     ), -->
-
-<!--     strip.text.y = element_blank(), -->
-
-<!--     axis.text.y = element_text( -->
-<!--       face = "bold", -->
-<!--       size = 10 -->
-<!--     ), -->
-
-<!--     axis.title.x = element_text( -->
-<!--       face = "bold", -->
-<!--       margin = margin(t = 10) -->
-<!--     ), -->
-
-<!--     axis.ticks.y = element_blank(), -->
-
-<!--     legend.position = "bottom", -->
-<!--     legend.title = element_text(face = "bold"), -->
-<!--     legend.box = "vertical", -->
-
-<!--     plot.title = element_text( -->
-<!--       face = "bold", -->
-<!--       size = 14, -->
-<!--       hjust = 0 -->
-<!--     ), -->
-
-<!--     plot.subtitle = element_text( -->
-<!--       size = 11, -->
-<!--       margin = margin(b = 12) -->
-<!--     ), -->
-
-<!--     panel.spacing.x = unit(1.2, "lines"), -->
-<!--     panel.spacing.y = unit(0.5, "lines") -->
-<!--   ) +  -->
-<!--   guides(color = guide_legend(ncol = 3), -->
-<!--          shape = guide_legend(ncol = 3)) -->
-<!-- p -->
-
-
-
-<!-- ggsave(here::here("output/forest_plot_3col_14.png"),width=7.5, height=6) -->
-<!-- ``` -->
-
-<!-- ### Function to make forest plots for Cox time-varying models -->
-
-<!-- ```{r fig.height=8, results="asis"} -->
-<!-- plot_results_tv_cox <- function(cox_fit, outcome_name){ -->
-
-<!--  plot_df <- -->
-<!--   cox_fit |> -->
-<!--   tidy(exponentiate = TRUE, conf.int = TRUE) |> -->
-<!--   filter( -->
-<!--     !is.na(estimate), -->
-<!--     abs(estimate) >= .01 -->
-<!--   ) |> -->
-<!--   mutate( -->
-
-<!--     # exposure grouping -->
-<!--     exposure_group = case_when( -->
-
-<!--       str_detect(term, "^primary_within_") ~ -->
-<!--         str_remove(term, "^primary_within_[0-9]+d_"), -->
-
-<!--       TRUE ~ "Baseline covariates" -->
-<!--     ), -->
-
-<!--     # rename lag windows -->
-<!--     term = case_when( -->
-
-<!--       str_detect(term, "^primary_within_7d_") ~ -->
-<!--         "1-7 days", -->
-
-<!--       str_detect(term, "^primary_within_14d_") ~ -->
-<!--         "8-14 days", -->
-
-<!--       str_detect(term, "^primary_within_30d_") ~ -->
-<!--         "15-30 days", -->
-
-<!--       str_detect(term, "^primary_within_60d_") ~ -->
-<!--         "31-60 days", -->
-
-<!--       str_detect(term, "^primary_within_90d_") ~ -->
-<!--         "61-90 days", -->
-
-<!--       str_detect(term, "^primary_within_180d_") ~ -->
-<!--         "91-180 days", -->
-
-<!--       TRUE ~ term -->
-<!--     ), -->
-
-<!--     # order windows nicely -->
-<!--     term =fct_relevel(factor(term),  -->
-<!--         "1-7 days", -->
-<!--         "8-14 days", -->
-<!--         "15-30 days", -->
-<!--         "31-60 days", -->
-<!--         "61-90 days", -->
-<!--         "91-180 days" -->
-<!--       ) -->
-
-<!--   ) |> -->
-<!--    filter(exposure_group != "Baseline covariates") |> -->
-<!--    mutate(term = fct_rev(fct_drop(term))) -->
-
-<!--   ggplot( -->
-<!--     plot_df, -->
-<!--     aes( -->
-<!--       x = estimate, -->
-<!--       y = term, -->
-<!--       # y = fct_reorder(term, estimate), -->
-<!--       xmin = conf.low, -->
-<!--       xmax = conf.high -->
-<!--     ) -->
-<!--   ) + -->
-<!--     geom_vline(xintercept = 1, linetype = 2) + -->
-<!--     geom_errorbarh(height = 0.2) + -->
-<!--     geom_point() + -->
-<!--     facet_wrap( -->
-<!--       ~ exposure_group, -->
-<!--      # scales = "free_y" -->
-<!--     ) + -->
-<!--     # scale_y_reverse() + -->
-<!--     theme_bw() + -->
-<!--     labs( -->
-<!--       title = outcome_name, -->
-<!--       x = "Hazard ratio", -->
-<!--       y = NULL -->
-<!--     ) #+ -->
-<!--     #coord_cartesian(xlim = c(0,5)) -->
-<!-- } -->
-<!-- ``` -->
-
-<!-- ### Forest plots for first infection (Cox model) -->
-
-<!-- ```{r fig.height=8, results="asis"} -->
-<!-- plots_tv_cox_first_infection <- imap(results_tv_cox_first_infection, plot_results_tv_cox) -->
-
-<!-- walk(plots_tv_cox_first_infection, print) -->
-
-<!-- ``` -->
-
-<!-- ## Plot baseline variables -->
-
-<!-- ```{r} -->
-<!-- plot_results_baseline_cox <- function(cox_fit, outcome_name){ -->
-
-<!--   plot_df <- cox_fit |> -->
-<!--     tidy(exponentiate = TRUE, conf.int = TRUE) |> -->
-<!--     filter( -->
-<!--       !is.na(estimate), -->
-<!--       abs(estimate) >= 0.01 -->
-<!--     ) |> -->
-<!--     mutate( -->
-<!--       exposure_group = case_when( -->
-<!--         str_detect(term, "^primary_within_") ~ -->
-<!--           str_remove(term, "^primary_within_[0-9]+d_"), -->
-<!--         TRUE ~ "Baseline covariates" -->
-<!--       ) -->
-<!--     ) |> -->
-<!--     filter(exposure_group == "Baseline covariates")  -->
-
-<!--   ggplot( -->
-<!--     plot_df, -->
-<!--     aes( -->
-<!--       x = estimate, -->
-<!--       y = term, -->
-<!--       xmin = conf.low, -->
-<!--       xmax = conf.high -->
-<!--     ) -->
-<!--   ) + -->
-<!--     geom_vline(xintercept = 1, linetype = 2) + -->
-<!--     geom_errorbarh(height = 0.2) + -->
-<!--     geom_point() + -->
-<!--     theme_bw() + -->
-<!--     labs( -->
-<!--       title = outcome_name, -->
-<!--       x = "Hazard ratio", -->
-<!--       y = NULL -->
-<!--     ) + -->
-<!--     coord_cartesian(xlim = c(0, 5)) -->
-<!-- } -->
-<!-- ``` -->
-
-<!-- ### Forest plots for baseline variables for first infection -->
-
-<!-- Used for sanity check only. -->
-
-<!-- ```{r fig.height=8, results="asis"} -->
-<!-- plots_baseline_first_infection <- imap(results_tv_cox_first_infection, plot_results_baseline_cox) -->
-
-<!-- walk(plots_baseline_first_infection, print) -->
-
-<!-- ``` -->
-
-<!-- ## First infection cox results -->
-
-<!-- ```{r} -->
-<!-- tbl_list <- imap( -->
-<!--   results_tv_cox_first_infection, -->
-<!--   \(fit, outcome_name){ -->
-
-<!--     tbl_regression( -->
-<!--       fit, -->
-<!--       exponentiate = TRUE -->
-<!--     ) |> -->
-<!--       modify_caption( -->
-<!--         paste0("**Outcome: ", outcome_name, "**") -->
-<!--       ) -->
-<!--   } -->
-<!-- ) -->
-
-<!-- # for(i in seq_along(tbl_list)) { -->
-<!-- #   tbl_list[[i]] -->
-<!-- # } -->
-<!-- ``` -->
+# New tables
+
+```{r}
+prep_hr_wide_overall <- function(coefs, prefix) {
+  coefs |>
+    mutate(
+      days     = as.integer(str_extract(term, "(?<=primary_within_)[0-9]+(?=d_)")),
+      exposure = toupper(str_remove(term, "^primary_within_[0-9]+d_")),
+      non_estimable = estimate < 1e-4 | estimate > 1e4 |
+                      conf.high < 0.01 | conf.low > 1e2,
+      values = if_else(
+        non_estimable,
+        "\u2014",
+        sprintf("%.2f\n(%.2f, %.2f)", estimate, conf.low, conf.high)
+      ),
+      outcome  = fct_relevel(factor(outcome), pathogen_order),
+      exposure = fct_relevel(factor(exposure), pathogen_order)
+    ) |>
+    filter(!is.na(days), !is.na(exposure)) |>
+    pivot_wider(
+      id_cols     = c(outcome, exposure),
+      names_from  = days,
+      values_from = c(values, estimate, p.value, non_estimable),
+      names_glue  = "{.value}_days_{days}"
+    ) |>
+    rename_with(\(x) sub("^values_", "", x)) |>
+    rename_with(\(x) paste0(prefix, "_", x), -c(outcome, exposure))
+}
+
+# coerce named list of fits -> tidy coef df
+tidy_fits_list <- function(fits_list) {
+  imap_dfr(fits_list, \(fit, outcome_name) {
+    if (is.null(fit)) return(NULL)
+    broom::tidy(fit, exponentiate = TRUE, conf.int = TRUE) |>
+      filter(str_detect(term, "^primary_within_")) |>
+      mutate(outcome = outcome_name)
+  })
+}
+
+make_hr_table_overall_2col <- function(fits_sx,
+                                       fits_asx,
+                                       outcomes  = pathogen_order,
+                                       title    = "Hazard ratios: overall",
+                                       subtitle = "Hazard of symptomatic infection with a second pathogen",
+                                       label_sx  = "Symptomatic infections only",
+                                       label_asx = "Asymptomatic infections included (SC2, FLU, RSV)",
+                                       alpha = 0.05) {
+
+  coefs_sx  <- tidy_fits_list(fits_sx)  |> filter(outcome %in% outcomes)
+  coefs_asx <- tidy_fits_list(fits_asx) |> filter(outcome %in% outcomes)
+
+  w_sx  <- prep_hr_wide_overall(coefs_sx,  "sx")
+  w_asx <- prep_hr_wide_overall(coefs_asx, "asx")
+
+  wide <-
+    full_join(w_sx, w_asx, by = c("outcome", "exposure")) |>
+    arrange(outcome, exposure)
+
+  days_sx  <- na.omit(as.integer(str_extract(names(w_sx),  "(?<=^sx_days_)[0-9]+")))
+  days_asx <- na.omit(as.integer(str_extract(names(w_asx), "(?<=^asx_days_)[0-9]+")))
+  days_present <- sort(intersect(days_sx, days_asx))
+
+  est_sx  <- paste0("sx_days_",  days_present)
+  est_asx <- paste0("asx_days_", days_present)
+  win_lab <- unname(window_labels[as.character(days_present)])
+
+  gt_tbl <-
+    wide |>
+    gt(groupname_col = "outcome", rowname_col = "exposure") |>
+    cols_label(.list = c(
+      setNames(as.list(win_lab), est_sx),
+      setNames(as.list(win_lab), est_asx)
+    )) |>
+    tab_spanner(label = label_sx,  columns = all_of(est_sx),  id = "sp_sx") |>
+    tab_spanner(label = label_asx, columns = all_of(est_asx), id = "sp_asx") |>
+    tab_stubhead(label = "Exposure")
+
+  for (cc in c(est_sx, est_asx)) {
+    gt_tbl <- gt_tbl |>
+      data_color(
+        columns        = sub("_days_", "_estimate_days_", cc),
+        target_columns = all_of(cc),
+        fn             = hr_fn,
+        autocolor_text = TRUE
+      )
+  }
+
+  for (cc in c(est_sx, est_asx)) {
+    ne <- which(wide[[sub("_days_", "_non_estimable_days_", cc)]])
+    if (length(ne)) {
+      gt_tbl <- gt_tbl |>
+        tab_style(
+          style = list(cell_fill(color = "#F2F2F2"),
+                       cell_text(color = "#999999", style = "italic")),
+          locations = cells_body(columns = all_of(cc), rows = ne)
+        )
+    }
+  }
+
+  for (cc in c(est_sx, est_asx)) {
+    p_col  <- sub("_days_", "_p.value_days_", cc)
+    ne_col <- sub("_days_", "_non_estimable_days_", cc)
+    sig <- which(wide[[p_col]] < alpha & !wide[[ne_col]])
+    if (length(sig)) {
+      gt_tbl <- gt_tbl |>
+        tab_style(
+          style     = cell_text(weight = "bold"),
+          locations = cells_body(columns = all_of(cc), rows = sig)
+        )
+    }
+  }
+
+  gt_tbl |>
+    cols_hide(columns = matches("_(estimate|p\\.value|non_estimable)_days_")) |>
+    cols_align(align = "center", columns = all_of(c(est_sx, est_asx))) |>
+    sub_missing(columns = all_of(c(est_sx, est_asx)), missing_text = "") |>
+    tab_style(
+      style = cell_borders(sides = "left", color = "#555555", weight = px(2)),
+      locations = list(
+        cells_body(columns = all_of(est_asx[1])),
+        cells_column_labels(columns = all_of(est_asx[1]))
+      )
+    ) |>
+    text_transform(
+      locations = cells_row_groups(),
+      fn = \(x) paste0("Outcome: ", x)
+    ) |>
+    tab_header(
+      title    = md(paste0("**", title, "**")),
+      subtitle = md(subtitle)
+    ) |>
+    tab_footnote(footnote = paste(
+      "Columns within each block give exposure windows in days.",
+      "Cell shading reflects the hazard ratio: navy below 1, white at 1, red above 1,",
+      "clamped at 4. Bold indicates p <", alpha,
+      "; em dashes denote cells where the hazard ratio was not estimable.",
+      "Blank cells were not fitted in that model."
+    )) |>
+    tab_options(
+      table.font.size            = px(11),
+      data_row.padding           = px(2),
+      row_group.font.weight      = "bold",
+      row_group.background.color = "#F7F7F7",
+      column_labels.font.weight  = "bold",
+      table.border.top.style     = "hidden"
+    )
+}
+```
+
+```{r}
+tbl_overall <- make_hr_table_overall_2col(
+  fits_sx  = results_before_correction_14$first_infection,
+  fits_asx = results_asyx_14$first_infection
+)
+
+gtsave(
+  tbl_overall,
+  here::here("output/tbl_hr_overall.png"),
+  expand = 10,
+  vwidth = 1400
+)
+```
+
+```{r}
+make_hr_table_overall_2col_paged <- function(fits_sx,
+                                              fits_asx,
+                                              outcomes_p1 = pathogen_order[1:4],
+                                              outcomes_p2 = pathogen_order[5:9],
+                                              title    = "Overall hazard ratios",
+                                              subtitle = "Hazard of symptomatic infection with a second pathogen",
+                                              label_sx  = "Symptomatic infections only",
+                                              label_asx = "Asymptomatic infections included (SC2, FLU, RSV)",
+                                              alpha = 0.05) {
+
+  make_page <- function(outcomes, page_n, total_pages) {
+    make_hr_table_overall_2col(
+      fits_sx   = fits_sx,
+      fits_asx  = fits_asx,
+      title     = paste0(title, " (", page_n, " of ", total_pages, ")"),
+      subtitle  = subtitle,
+      label_sx  = label_sx,
+      label_asx = label_asx,
+      alpha     = alpha,
+      outcomes  = outcomes
+    )
+  }
+
+  list(
+    page1 = make_page(outcomes_p1, 1, 2),
+    page2 = make_page(outcomes_p2, 2, 2)
+  )
+}
+```
+
+```{r}
+tbls_overall <- make_hr_table_overall_2col_paged(
+  fits_sx  = results_before_correction_14$first_infection,
+  fits_asx = results_asyx_14$first_infection,
+  
+  title    = "Overall hazard ratios"
+)
+
+gtsave(tbls_overall$page1,
+       here::here("output/tbl_hr_overall_page1.png"),
+       expand = 10, vwidth = 1400)
+
+gtsave(tbls_overall$page2,
+       here::here("output/tbl_hr_overall_page2.png"),
+       expand = 10, vwidth = 1400)
+```
