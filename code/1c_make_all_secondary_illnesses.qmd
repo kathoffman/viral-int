@@ -355,7 +355,7 @@ make_primary_one_row_secondary_each_col <- function(all_secondary_infections){
          secondary_pathogen_illness_days_30_N = rowSums(across(starts_with("secondary_pathogen_illness_days_30_"))),
          secondary_pathogen_illness_days_60_N = rowSums(across(starts_with("secondary_pathogen_illness_days_60_"))),
          secondary_pathogen_illness_days_90_N = rowSums(across(starts_with("secondary_pathogen_illness_days_90_"))),
-         secondary_pathogen_illness_days_180_N = rowSums(across(starts_with("secondary_pathogen_illness_days_180_"))),
+         secondary_pathogen_illness_days_180_N = rowSums(across(starts_with("secondary_pathogen_i[-uytfdszSAew ;er saq1gllness_days_180_"))),
          )
 }
 ```
@@ -364,7 +364,7 @@ make_primary_one_row_secondary_each_col <- function(all_secondary_infections){
 
 Takes about 30 seconds each.
 
-```{r eval=F}
+```{r}
 porsec_before_correction_14 <- all_illness_episodes_mapped_before_correction_14 |>
   get_all_secondary_infections() |>
   make_primary_one_row_secondary_each_col()
@@ -392,7 +392,7 @@ porsec_asyx_14 <- all_illness_episodes_mapped_asyx_14|>
 
 ## Save all the primary one row secondary each col (`porsec`) data frames
 
-```{r eval=F}
+```{r}
 saveRDS(porsec_before_correction_14, here::here(wd, "porsec_before_correction_14.rds"))
 saveRDS(porsec_21, here::here(wd, "porsec_21.rds"))
 saveRDS(porsec_28, here::here(wd, "porsec_28.rds"))
@@ -404,7 +404,7 @@ saveRDS(porsec_asyx_14, here::here(wd, "porsec_asyx_14.rds"))
 
 ### Get porsec for **all** the corrected swabs
 
-```{r}
+```{r eval=F}
 dir.create(here::here("data/derived/matched_porsec"), showWarnings = FALSE)
 
 in_dir  <- here::here("data/derived/illness_episodes_corrected")

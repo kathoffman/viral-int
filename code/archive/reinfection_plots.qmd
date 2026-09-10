@@ -16,7 +16,23 @@ format:
 
 **Question:** How many samples would we need to sequence to do a proper reinfection analysis in CASCADIA?
 
-Each graph shows the participant timelines for *any participant with >1 positive swab for a given virus*. The dashed lines are at 7, 14, 21, 30, 60, ... days after the first positive swab for that virus. Below the graph, you can see the maximum number of swabs that could be sequenced to help identify reinfection up until a specific time point.
+Each graph shows the participant timelines for *any participant with \>1 positive swab for a given virus*. The dashed lines are at 7, 14, 21, 30, 60, ... days after the first positive swab for that virus. The colors of the graphs represent whether the swab has a **CRT < 20**.
+
+The graph is stratified by participants with:
+
+1) A first swab's CRT < 20, and another swab CRT < 20. *These are the only swabs that would make sense to sequence for reinfection, I think.*
+
+2) A first swab CRT < 20. 
+
+3) At least one non-first swab CRT < 20.
+
+4) No swabs with CRT < 20.
+
+Below the graph, in a one-line summary, you can see the number of swabs with CRT < 20, of participants with a first swab CRT < 20 and another swab with a CRT < 20. These are the swabs that could be sequenced to possibly help classify reinfection up until a specific time point.
+
+Also below each graph, a table shows the N of participants in each graph strata and the percentage of all participatns with > 1 positive swab for that target that fall into that strata.
+
+This report can easily be generated for a different CRT cutoff.
 
 <!-- Load in datasets and libraries. -->
 
@@ -26,6 +42,22 @@ library(gt)
 library(patchwork)
 
 dat_swab_minimum <- read_rds(here::here("data/derived/dat_swab_minimum.rds"))
+
+dat_swab_dm_clean <- read_rds(here::here("data/derived/flat_files/dat_swab.rds"))
+
+dat_crt <- dat_swab_dm_clean |>
+  select(ptid, swab_dt, matches("^oa_(cov_(229e|hku1|oc43|nl63)|adv_(1of2|2of2))_crt_[12]$")) |>
+  mutate(
+    crt_cov_229e  = rowMeans(pick(oa_cov_229e_crt_1,  oa_cov_229e_crt_2),  na.rm = TRUE),
+    crt_cov_hku1  = rowMeans(pick(oa_cov_hku1_crt_1,  oa_cov_hku1_crt_2),  na.rm = TRUE),
+    crt_cov_oc43  = rowMeans(pick(oa_cov_oc43_crt_1,  oa_cov_oc43_crt_2),  na.rm = TRUE),
+    crt_cov_nl63  = rowMeans(pick(oa_cov_nl63_crt_1,  oa_cov_nl63_crt_2),  na.rm = TRUE),
+    crt_adv = rowMeans(pick(oa_adv_1of2_crt_1,  oa_adv_1of2_crt_2,
+                              oa_adv_2of2_crt_1,  oa_adv_2of2_crt_2),  na.rm = TRUE)
+  )
+
+dat_swab_minimum <- dat_swab_minimum |>
+  left_join(dat_crt)
 
 map_illnesses <- function(illness_episodes_mapped) {
   
@@ -57,19 +89,22 @@ map_illnesses <- function(illness_episodes_mapped) {
 }
 ```
 
-
 ```{r}
-create_dat_plot <- function(positive_columns) {
+
+
+create_dat_plot <- function(positive_columns, crt_columns, crt_cutoff = 20) {
   
   # Create data for plotting
   dat_plot <- 
     dat_swab_minimum |> 
-    select(ptid, swab_dt, all_of(positive_columns)) |>
+    select(ptid, swab_dt, all_of(positive_columns), contains("crt")) |>
     mutate(
       positive = if_any(
         all_of(positive_columns),
         ~ .x == 1
-      )
+      ),
+      crt_min = do.call(pmin, c(pick(all_of(crt_columns)), na.rm = TRUE)),
+      crt_low = !is.na(crt_min) & crt_min < crt_cutoff
     ) |>
     filter(positive) |>
     group_by(ptid) |>
@@ -81,7 +116,30 @@ create_dat_plot <- function(positive_columns) {
     ungroup() |>
     mutate(
       days_from_first_swab = as.numeric(swab_dt - first_swab_dt),
-      ptid = fct_drop(factor(ptid))
+      ptid = fct_drop(factor(ptid)),
+      first_crt_low = case_when(days_from_first_swab == 0 & crt_low == 1 ~ 1,
+                                TRUE ~ 0),
+      a_second_crt_low = case_when(days_from_first_swab > 0 & crt_low == 1 ~ 1,
+                                   TRUE ~ 0)) |>
+    group_by(ptid) |>
+    mutate(first_and_a_second_crt_low = case_when(max(first_crt_low) == 1 &  max(a_second_crt_low) == 1 ~ 1,
+                                             TRUE ~ 0),
+      episode_crt_low_cat = case_when(first_and_a_second_crt_low == 1 ~ "First swab and another CRT < 20",
+                                      max(first_crt_low) == 1 ~ "Only first swab CRT < 20",
+                                      max(a_second_crt_low) == 1 ~ "Only non-first CRT < 20",
+                                      TRUE ~ "No CRTs < 20")
+    ) |>
+    ungroup() |>
+    mutate(
+      episode_crt_low_cat = factor(
+        episode_crt_low_cat,
+        levels = c(
+          "First swab and another CRT < 20",
+          "Only first swab CRT < 20",
+          "Only non-first CRT < 20",
+          "No CRTs < 20"
+        )
+      )
     )
   
   return(dat_plot)
@@ -114,11 +172,51 @@ create_cutoff_counts <- function(dat_plot, cutoffs) {
     mutate(
       n_swabs = map_int(
         cutoff,
-        \(x) sum(dat_plot$days_from_first_swab <= x)
-      )
+        \(x) sum(dat_plot$days_from_first_swab <= x & dat_plot$episode_crt_low_cat == "First swab and another CRT < 20")
+      ) #
+     #  n_swabs_all = map_int(
+     #   cutoff,
+     #   \(x) sum(dat_plot$days_from_first_swab <= x & dat_plot$crt_low == T)
+     # )
     )
   
   return(cutoff_counts)
+}
+
+create_ptid_counts <- function(dat_plot) {
+  
+  dat_plot |>
+    distinct(ptid, episode_crt_low_cat) |>
+    count(episode_crt_low_cat, name = "n_ptids", .drop = FALSE) |>
+    mutate(
+      pct = n_ptids / sum(n_ptids)
+    )
+}
+
+create_ptid_table <- function(ptid_counts) {
+  
+  ptid_counts |>
+    gt() |>
+    cols_label(
+      episode_crt_low_cat = "Episode category",
+      n_ptids = "N participants",
+      pct = "%"
+    ) |>
+    fmt_percent(pct, decimals = 1) |>
+    tab_header(
+      title = "Participants by episode category"
+    ) |>
+    tab_options(
+      table.font.size = px(10),
+      heading.title.font.size = px(10),
+      heading.title.font.weight = "bold",
+      column_labels.font.size = px(9),
+      data_row.padding = px(2),
+      table.border.top.width = px(0),
+      table.border.bottom.width = px(0),
+      column_labels.border.top.width = px(0),
+      column_labels.border.bottom.width = px(1)
+    )
 }
   
 
@@ -128,7 +226,7 @@ create_plot <- function(dat_plot, cutoffs, cutoff_counts){
 p_main <- 
   dat_plot |>
   ggplot(aes(days_from_first_swab, ptid, group = ptid)) +
-  geom_point(size=.8) +
+  geom_point(aes(color = crt_low), size=1.4) +
   geom_line() +
   geom_vline(
     data = cutoff_counts,
@@ -136,22 +234,25 @@ p_main <-
     linetype = "dashed",
     color = "gray50"
   ) +
+  facet_wrap( ~ episode_crt_low_cat, ncol = 1, scales="free_y", space="free_y") +
   scale_x_continuous(
     breaks = cutoffs,
     expand = expansion(mult = c(0.01, 0.05))
   ) +
   labs(
     x = "Days from first positive swab",
-    y = "Participant"
+    y = "Participant",
+    col = "CRT < 20"
   ) +
-  theme_classic() +
+  theme_bw() +
   theme(
     text = element_text(size = 9),
     axis.title = element_text(size = 9),
     axis.text = element_text(size = 7),
-    axis.text.y = element_text(size = 5),
+    axis.text.y = element_text(size = 6.5),
     plot.title = element_text(size = 10)
-  )
+  ) +
+  scale_color_manual(values = c("black","red"))
 
 return(p_main)
 }
@@ -167,7 +268,8 @@ p_table <-
   gt() |>
   cols_label(
     cutoff = "Days",
-    n_swabs = "N swabs"
+    n_swabs = "Swabs with CRT < 20, of episodes with first swab and another < 20" #,
+    # n_swabs_all = "All swabs with CRT < 20"
   ) |>
   tab_header(
     title = "Cumulative swabs"
@@ -200,7 +302,7 @@ create_table2 <- function(dat_plot, cutoffs, cutoff_counts) {
     dplyr::mutate(
       measure = dplyr::recode(
         measure,
-        cutoff = "Cutoff (days)",
+        cutoff = "N swabs with CRT < 20, of episodes with first swab and another < 20",
         n_swabs = "N swabs"
       )
     ) |>
@@ -247,11 +349,11 @@ create_combined_plot_table <- function(p_main, p_table2) {
 }
 ```
 
-
 ```{r}
-run_reinfection_pipeline <- function(positive_columns){
+run_reinfection_pipeline <- function(positive_columns, crt_columns, crt_cutoff = 20){
   
-  dat_plot <- create_dat_plot(positive_columns)
+  dat_plot <- create_dat_plot(positive_columns, crt_columns, crt_cutoff)
+
   
   cutoffs <- create_cutoffs(dat_plot)
   
@@ -259,8 +361,11 @@ run_reinfection_pipeline <- function(positive_columns){
   
   p_main <- create_plot(dat_plot, cutoffs, cutoff_counts)
   
+  ptid_counts <- create_ptid_counts(dat_plot)
+  p_ptid_table <- create_ptid_table(ptid_counts)
+  
   p_table <- create_table(dat_plot, cutoffs, cutoff_counts)
-    p_table2 <- create_table2(dat_plot, cutoffs, cutoff_counts)
+  p_table2 <- create_table2(dat_plot, cutoffs, cutoff_counts)
 
   p_combined <- create_combined_plot_table(p_main, p_table2)
   
@@ -268,40 +373,55 @@ run_reinfection_pipeline <- function(positive_columns){
     dat_plot = dat_plot,
     cutoffs = cutoffs,
     cutoff_counts = cutoff_counts,
+    ptid_counts = ptid_counts, 
+    p_ptid_table = p_ptid_table,
     p_main = p_main,
+    
     p_table = p_table,
+    
      p_table2 = p_table2,
     p_combined = p_combined
   )
 }
 
 virus_columns <- list(
-  "RSV A" = "oa_rsv_a_pos",
-  "RSV B" = "oa_rsv_b_pos",
-  "Influenza A H1" = "oa_flu_a_h1_pos",
-  "Influenza A H3" = "oa_flu_a_h3_pos",
-  "Influenza A, Not H1 or H3" = "oa_flu_a_noh1h3_pos",
-  "Influenza A, any" = c("oa_flu_a_h1_pos","oa_flu_a_h3_pos","oa_flu_a_noh1h3_pos"),
-  "Influenza B" = "oa_flu_b_pos",
-  "SARS-CoV-2" = "oa_sars_cov_2_pos",
-  "Enterovirus D68" = "oa_ev_d68_pos",
-  "Enterovirus Pan" = "oa_ev_pan_pos",
-  "HPIV 1 or 2" = "oa_hpiv_1or2_pos",
-  "HPIV 3 or 4" = "oa_hpiv_3or4_pos",
-  "Rhinovirus" = "oa_rhinovirus_pos",
+  # "RSV A" = "oa_rsv_a_pos",
+  # "RSV B" = "oa_rsv_b_pos",
+  # "Influenza A H1" = "oa_flu_a_h1_pos",
+  # "Influenza A H3" = "oa_flu_a_h3_pos",
+  # "Influenza A, Not H1 or H3" = "oa_flu_a_noh1h3_pos",
+  # "Influenza A, any" = c("oa_flu_a_h1_pos","oa_flu_a_h3_pos","oa_flu_a_noh1h3_pos"),
+  # "Influenza B" = "oa_flu_b_pos",
+  # "SARS-CoV-2" = "oa_sars_cov_2_pos",
+  # "Enterovirus D68" = "oa_ev_d68_pos",
+  # "Enterovirus Pan" = "oa_ev_pan_pos",
+  # "HPIV 1 or 2" = "oa_hpiv_1or2_pos",
+  # "HPIV 3 or 4" = "oa_hpiv_3or4_pos",
+  # "Rhinovirus" = "oa_rhinovirus_pos",
   "Adenovirus" = "oa_adv_pos",
-  "HMPV" = "oa_hmpv_pos",
+  # "HMPV" = "oa_hmpv_pos" #,
   "HCOV NL63" = "oa_hcov_nl63_pos",
   "HCOV 229E" = "oa_hcov_229e_pos",
   "HCOV HKU1" = "oa_hcov_hku1_pos",
-  "HCOV OC43" = "oa_hcov_oc43_pos",
-  "HCOV, any" = c("oa_hcov_nl63_pos", "oa_hcov_229e_pos", "oa_hcov_hku1_pos", "oa_hcov_oc43_pos")
-)
+  "HCOV OC43" = "oa_hcov_oc43_pos" #,
+  # "HCOV, any" = c("oa_hcov_nl63_pos", "oa_hcov_229e_pos", "oa_hcov_hku1_pos", "oa_hcov_oc43_pos"
+  )
+# )
+
+crt_columns <-
+  list(
+    "crt_adv",
+    "crt_cov_nl63",
+    "crt_cov_229e",
+    "crt_cov_hku1",
+    "crt_cov_oc43"
+  )
 ```
 
 ```{r results="asis"}
-results <- purrr::map(
+results <- purrr::map2(
   virus_columns,
+  crt_columns,
   run_reinfection_pipeline
 )
 
@@ -313,7 +433,7 @@ for (virus in names(results)) {
   
   fig_height <- min(
     20,
-    max(5, n_ptids * 0.1)
+    max(5, n_ptids * 0.3)
   )
   
   cat(
@@ -324,6 +444,7 @@ for (virus in names(results)) {
       "#| fig-height: ", fig_height, "\n",
       "#| fig-width: 10\n",
       "knitr::knit_print(results[['", virus, "']]$p_combined)\n",
+      "knitr::knit_print(results[['", virus, "']]$p_ptid_table)\n",
       "```\n"
     ),
     envir = environment(),
@@ -351,8 +472,8 @@ cutoff_counts_joined <-
   reduce(full_join, by = "cutoff") |>
   arrange(cutoff) |>
   fill(-cutoff, .direction = "down") |>
-  select(-`Influenza A, any`,
-         -`HCOV, any`) |>
+  # select(-`Influenza A, any`,
+  #        -`HCOV, any`) |>
   mutate(
     TOTAL = rowSums(pick(-cutoff), na.rm = TRUE)
   )
@@ -362,8 +483,9 @@ cutoff_counts_joined <-
 
 The columns show the cutoffs (7, 14, 21, 30, etc.) that one might be interested in characterizing same infection versus reinfection up to that number of days.
 
-The rows show each virus, and the total is at the bottom of the table.
+This is subsetted to participants who have a first swab, and another non-first swab, with a CRT < 20.
 
+The rows show each virus, and the total is at the bottom of the table.
 
 ```{r}
 total_tbl <- cutoff_counts_joined |>
@@ -404,5 +526,15 @@ tab_style(
 total_tbl
 ```
 
+```{r}
+summary_ptids <- purrr::imap_dfr(
+  results,
+  \(x, virus) x$ptid_counts |> mutate(virus = virus, .before = 1)
+) |>
+  select(virus, episode_crt_low_cat, n_ptids) |>
+  pivot_wider(names_from = episode_crt_low_cat, values_from = n_ptids)
 
+summary_ptids |> gt(rowname_col = "virus") |>
+  tab_header("Number of participants with a first swab, and another non-first swab, with a CRT < 20")
+```
 

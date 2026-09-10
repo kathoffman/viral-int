@@ -233,7 +233,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../code/9_create_figure_positivity_enrollment.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text"><span class="chapter-number">11</span>&nbsp; <span class="chapter-title">Positivity and enrollment figures</span></span></a>
+ <span class="menu-text"><span class="chapter-number">11</span>&nbsp; <span class="chapter-title">Participant positivity timelines</span></span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -270,6 +270,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#define-a-positive-swab-as-a-positive-open-array-oa-result" id="toc-define-a-positive-swab-as-a-positive-open-array-oa-result" class="nav-link" data-scroll-target="#define-a-positive-swab-as-a-positive-open-array-oa-result"><span class="header-section-number">10.1.1</span> Define a positive swab as a positive Open Array (OA) result</a></li>
   </ul></li>
+  <li><a href="#make-critical-edits-to-dat_swab_minimum-based-on-overtesting-post-sc2" id="toc-make-critical-edits-to-dat_swab_minimum-based-on-overtesting-post-sc2" class="nav-link" data-scroll-target="#make-critical-edits-to-dat_swab_minimum-based-on-overtesting-post-sc2"><span class="header-section-number">10.2</span> Make critical edits to dat_swab_minimum based on overtesting post-SC2</a></li>
   </ul></li>
   <li><a href="#save-datasets-for-next-steps" id="toc-save-datasets-for-next-steps" class="nav-link" data-scroll-target="#save-datasets-for-next-steps"><span class="header-section-number">11</span> Save datasets for next steps</a>
   <ul class="collapse">
@@ -610,7 +611,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb12-70"><a href="#cb12-70" aria-hidden="true" tabindex="-1"></a>         ) <span class="sc">|&gt;</span></span>
 <span id="cb12-71"><a href="#cb12-71" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(</span>
 <span id="cb12-72"><a href="#cb12-72" aria-hidden="true" tabindex="-1"></a>    ptid, swab_dt, </span>
-<span id="cb12-73"><a href="#cb12-73" aria-hidden="true" tabindex="-1"></a>    oa_elig_sx, oa_elig_presx, </span>
+<span id="cb12-73"><a href="#cb12-73" aria-hidden="true" tabindex="-1"></a>   <span class="fu">contains</span>(<span class="st">"oa_elig"</span>),</span>
 <span id="cb12-74"><a href="#cb12-74" aria-hidden="true" tabindex="-1"></a>    cli_1<span class="sc">:</span>asx_cli_ari_ili,</span>
 <span id="cb12-75"><a href="#cb12-75" aria-hidden="true" tabindex="-1"></a>    <span class="fu">ends_with</span>(<span class="st">"_pos"</span>)</span>
 <span id="cb12-76"><a href="#cb12-76" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
@@ -628,54 +629,77 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb12-88"><a href="#cb12-88" aria-hidden="true" tabindex="-1"></a>    dat_dem_enrl <span class="sc">|&gt;</span> </span>
 <span id="cb12-89"><a href="#cb12-89" aria-hidden="true" tabindex="-1"></a>      <span class="fu">select</span>(ptid, dob, age_at_study_start),</span>
 <span id="cb12-90"><a href="#cb12-90" aria-hidden="true" tabindex="-1"></a>    <span class="at">by =</span> <span class="st">"ptid"</span></span>
-<span id="cb12-91"><a href="#cb12-91" aria-hidden="true" tabindex="-1"></a>  )</span>
-<span id="cb12-92"><a href="#cb12-92" aria-hidden="true" tabindex="-1"></a>  </span>
-<span id="cb12-93"><a href="#cb12-93" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-94"><a href="#cb12-94" aria-hidden="true" tabindex="-1"></a><span class="co"># For many of the viruses, we only care about the OA Sx or pre sx eligible swabs</span></span>
-<span id="cb12-95"><a href="#cb12-95" aria-hidden="true" tabindex="-1"></a>dat_swab_minimum_oa_sx <span class="ot">&lt;-</span> dat_swab_minimum <span class="sc">|&gt;</span> <span class="fu">filter</span>(oa_elig_sx <span class="sc">==</span> <span class="dv">1</span> <span class="sc">|</span></span>
-<span id="cb12-96"><a href="#cb12-96" aria-hidden="true" tabindex="-1"></a>                                                     oa_elig_presx <span class="sc">==</span> <span class="dv">1</span>)</span>
-<span id="cb12-97"><a href="#cb12-97" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-98"><a href="#cb12-98" aria-hidden="true" tabindex="-1"></a>dat_swab_minimum_collapsed <span class="ot">&lt;-</span> dat_swab_minimum <span class="sc">|&gt;</span></span>
-<span id="cb12-99"><a href="#cb12-99" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
-<span id="cb12-100"><a href="#cb12-100" aria-hidden="true" tabindex="-1"></a>         <span class="co"># RSV</span></span>
-<span id="cb12-101"><a href="#cb12-101" aria-hidden="true" tabindex="-1"></a>         <span class="at">oa_rsv_pos =</span> <span class="fu">case_when</span>(oa_rsv_a_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
-<span id="cb12-102"><a href="#cb12-102" aria-hidden="true" tabindex="-1"></a>                                oa_rsv_b_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
-<span id="cb12-103"><a href="#cb12-103" aria-hidden="true" tabindex="-1"></a>                             <span class="cn">TRUE</span> <span class="sc">~</span> <span class="dv">0</span>),</span>
-<span id="cb12-104"><a href="#cb12-104" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-105"><a href="#cb12-105" aria-hidden="true" tabindex="-1"></a>         <span class="co"># FLU</span></span>
-<span id="cb12-106"><a href="#cb12-106" aria-hidden="true" tabindex="-1"></a>         <span class="at">oa_flu_pos =</span> <span class="fu">case_when</span>(oa_flu_a_h1_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
-<span id="cb12-107"><a href="#cb12-107" aria-hidden="true" tabindex="-1"></a>                                oa_flu_a_h3_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
-<span id="cb12-108"><a href="#cb12-108" aria-hidden="true" tabindex="-1"></a>                                oa_flu_a_noh1h3_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
-<span id="cb12-109"><a href="#cb12-109" aria-hidden="true" tabindex="-1"></a>                                oa_flu_b_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
-<span id="cb12-110"><a href="#cb12-110" aria-hidden="true" tabindex="-1"></a>                                <span class="cn">TRUE</span> <span class="sc">~</span> <span class="dv">0</span>),</span>
-<span id="cb12-111"><a href="#cb12-111" aria-hidden="true" tabindex="-1"></a>         </span>
-<span id="cb12-112"><a href="#cb12-112" aria-hidden="true" tabindex="-1"></a>         <span class="co"># EV - Enterovirus</span></span>
-<span id="cb12-113"><a href="#cb12-113" aria-hidden="true" tabindex="-1"></a>          <span class="at">oa_ev_pos =</span> <span class="fu">case_when</span>(oa_ev_d68_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
-<span id="cb12-114"><a href="#cb12-114" aria-hidden="true" tabindex="-1"></a>                                oa_ev_pan_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
-<span id="cb12-115"><a href="#cb12-115" aria-hidden="true" tabindex="-1"></a>                            <span class="cn">TRUE</span> <span class="sc">~</span> <span class="dv">0</span>),</span>
-<span id="cb12-116"><a href="#cb12-116" aria-hidden="true" tabindex="-1"></a>         <span class="co"># HPIV</span></span>
-<span id="cb12-117"><a href="#cb12-117" aria-hidden="true" tabindex="-1"></a>         <span class="at">oa_hpiv_pos =</span> <span class="fu">case_when</span>(oa_hpiv_1or2_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
-<span id="cb12-118"><a href="#cb12-118" aria-hidden="true" tabindex="-1"></a>                              oa_hpiv_3or4_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
-<span id="cb12-119"><a href="#cb12-119" aria-hidden="true" tabindex="-1"></a>                              <span class="cn">TRUE</span> <span class="sc">~</span> <span class="dv">0</span>),</span>
-<span id="cb12-120"><a href="#cb12-120" aria-hidden="true" tabindex="-1"></a>  </span>
-<span id="cb12-121"><a href="#cb12-121" aria-hidden="true" tabindex="-1"></a>        <span class="co"># HCOV</span></span>
-<span id="cb12-122"><a href="#cb12-122" aria-hidden="true" tabindex="-1"></a>         <span class="at">oa_hcov_pos =</span> <span class="fu">case_when</span>(oa_hcov_nl63_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
-<span id="cb12-123"><a href="#cb12-123" aria-hidden="true" tabindex="-1"></a>                                 oa_hcov_229e_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
-<span id="cb12-124"><a href="#cb12-124" aria-hidden="true" tabindex="-1"></a>                                 oa_hcov_hku1_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
-<span id="cb12-125"><a href="#cb12-125" aria-hidden="true" tabindex="-1"></a>                                 oa_hcov_oc43_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
-<span id="cb12-126"><a href="#cb12-126" aria-hidden="true" tabindex="-1"></a>                                 <span class="cn">TRUE</span> <span class="sc">~</span> <span class="dv">0</span>)</span>
-<span id="cb12-127"><a href="#cb12-127" aria-hidden="true" tabindex="-1"></a>        ) <span class="sc">|&gt;</span></span>
-<span id="cb12-128"><a href="#cb12-128" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>oa_hcov_nl63_pos, <span class="sc">-</span>oa_hcov_229e_pos, <span class="sc">-</span>oa_hcov_hku1_pos, <span class="sc">-</span>oa_hcov_oc43_pos,</span>
-<span id="cb12-129"><a href="#cb12-129" aria-hidden="true" tabindex="-1"></a>         <span class="sc">-</span>oa_hpiv_1or2_pos, <span class="sc">-</span>oa_hpiv_3or4_pos,</span>
-<span id="cb12-130"><a href="#cb12-130" aria-hidden="true" tabindex="-1"></a>         <span class="sc">-</span>oa_ev_d68_pos, <span class="sc">-</span>oa_ev_pan_pos, <span class="sc">-</span>oa_flu_a_h1_pos, <span class="sc">-</span>oa_flu_a_h3_pos, <span class="sc">-</span>oa_flu_a_noh1h3_pos, <span class="sc">-</span>oa_flu_b_pos,</span>
-<span id="cb12-131"><a href="#cb12-131" aria-hidden="true" tabindex="-1"></a>         <span class="sc">-</span>oa_rsv_a_pos, <span class="sc">-</span>oa_rsv_b_pos)</span>
-<span id="cb12-132"><a href="#cb12-132" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-133"><a href="#cb12-133" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-134"><a href="#cb12-134" aria-hidden="true" tabindex="-1"></a><span class="co"># For many of the viruses, we only care about the OA Sx or pre sx eligible swabs</span></span>
-<span id="cb12-135"><a href="#cb12-135" aria-hidden="true" tabindex="-1"></a>dat_swab_minimum_collapsed_oa_sx <span class="ot">&lt;-</span> dat_swab_minimum_collapsed <span class="sc">|&gt;</span> <span class="fu">filter</span>(oa_elig_sx <span class="sc">==</span> <span class="dv">1</span> <span class="sc">|</span></span>
-<span id="cb12-136"><a href="#cb12-136" aria-hidden="true" tabindex="-1"></a>                                                     oa_elig_presx <span class="sc">==</span> <span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb12-91"><a href="#cb12-91" aria-hidden="true" tabindex="-1"></a>  )</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 </section>
+</section>
+<section id="make-critical-edits-to-dat_swab_minimum-based-on-overtesting-post-sc2" class="level2" data-number="10.2">
+<h2 data-number="10.2" class="anchored" data-anchor-id="make-critical-edits-to-dat_swab_minimum-based-on-overtesting-post-sc2"><span class="header-section-number">10.2</span> Make critical edits to dat_swab_minimum based on overtesting post-SC2</h2>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>swab_edits <span class="ot">&lt;-</span> <span class="fu">read_csv</span>(here<span class="sc">::</span><span class="fu">here</span>(<span class="st">"data/derived/swab_changes_post_sc2 - Sheet1.csv"</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>  janitor<span class="sc">::</span><span class="fu">clean_names</span>()</span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>swab_removal <span class="ot">&lt;-</span> </span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>  swab_edits <span class="sc">|&gt;</span> </span>
+<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">drop_na</span>(swab_removal_date)</span>
+<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a>swab_modifications <span class="ot">&lt;-</span></span>
+<span id="cb13-9"><a href="#cb13-9" aria-hidden="true" tabindex="-1"></a>  swab_edits <span class="sc">|&gt;</span></span>
+<span id="cb13-10"><a href="#cb13-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">drop_na</span>(swab_replacement_date)</span>
+<span id="cb13-11"><a href="#cb13-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-12"><a href="#cb13-12" aria-hidden="true" tabindex="-1"></a>dat_swab_minimum <span class="ot">&lt;-</span> dat_swab_minimum <span class="sc">|&gt;</span></span>
+<span id="cb13-13"><a href="#cb13-13" aria-hidden="true" tabindex="-1"></a>  <span class="fu">anti_join</span>(swab_removal, <span class="at">by =</span> <span class="fu">c</span>(<span class="st">"ptid"</span>, <span class="st">"swab_dt"</span> <span class="ot">=</span> <span class="st">"swab_removal_date"</span>))</span>
+<span id="cb13-14"><a href="#cb13-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-15"><a href="#cb13-15" aria-hidden="true" tabindex="-1"></a>dat_swab_minimum <span class="ot">&lt;-</span> dat_swab_minimum <span class="sc">|&gt;</span></span>
+<span id="cb13-16"><a href="#cb13-16" aria-hidden="true" tabindex="-1"></a>  <span class="fu">left_join</span>(swab_modifications, <span class="at">by =</span> <span class="fu">c</span>(<span class="st">"ptid"</span>, <span class="st">"swab_dt"</span> <span class="ot">=</span> <span class="st">"swab_date_to_be_replaced"</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb13-17"><a href="#cb13-17" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">swab_dt =</span> <span class="fu">coalesce</span>(swab_replacement_date, swab_dt)) <span class="sc">|&gt;</span></span>
+<span id="cb13-18"><a href="#cb13-18" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>swab_replacement_date)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="co"># For many of the viruses, we only care about the OA Sx or pre sx eligible swabs</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>dat_swab_minimum_oa_sx <span class="ot">&lt;-</span> dat_swab_minimum <span class="sc">|&gt;</span> <span class="fu">filter</span>(oa_elig_sx <span class="sc">==</span> <span class="dv">1</span> <span class="sc">|</span></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>                                                     oa_elig_presx <span class="sc">==</span> <span class="dv">1</span>)</span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a>dat_swab_minimum_collapsed <span class="ot">&lt;-</span> dat_swab_minimum <span class="sc">|&gt;</span></span>
+<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a>         <span class="co"># RSV</span></span>
+<span id="cb14-8"><a href="#cb14-8" aria-hidden="true" tabindex="-1"></a>         <span class="at">oa_rsv_pos =</span> <span class="fu">case_when</span>(oa_rsv_a_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
+<span id="cb14-9"><a href="#cb14-9" aria-hidden="true" tabindex="-1"></a>                                oa_rsv_b_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
+<span id="cb14-10"><a href="#cb14-10" aria-hidden="true" tabindex="-1"></a>                             <span class="cn">TRUE</span> <span class="sc">~</span> <span class="dv">0</span>),</span>
+<span id="cb14-11"><a href="#cb14-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-12"><a href="#cb14-12" aria-hidden="true" tabindex="-1"></a>         <span class="co"># FLU</span></span>
+<span id="cb14-13"><a href="#cb14-13" aria-hidden="true" tabindex="-1"></a>         <span class="at">oa_flu_pos =</span> <span class="fu">case_when</span>(oa_flu_a_h1_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
+<span id="cb14-14"><a href="#cb14-14" aria-hidden="true" tabindex="-1"></a>                                oa_flu_a_h3_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
+<span id="cb14-15"><a href="#cb14-15" aria-hidden="true" tabindex="-1"></a>                                oa_flu_a_noh1h3_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
+<span id="cb14-16"><a href="#cb14-16" aria-hidden="true" tabindex="-1"></a>                                oa_flu_b_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
+<span id="cb14-17"><a href="#cb14-17" aria-hidden="true" tabindex="-1"></a>                                <span class="cn">TRUE</span> <span class="sc">~</span> <span class="dv">0</span>),</span>
+<span id="cb14-18"><a href="#cb14-18" aria-hidden="true" tabindex="-1"></a>         </span>
+<span id="cb14-19"><a href="#cb14-19" aria-hidden="true" tabindex="-1"></a>         <span class="co"># EV - Enterovirus</span></span>
+<span id="cb14-20"><a href="#cb14-20" aria-hidden="true" tabindex="-1"></a>          <span class="at">oa_ev_pos =</span> <span class="fu">case_when</span>(oa_ev_d68_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
+<span id="cb14-21"><a href="#cb14-21" aria-hidden="true" tabindex="-1"></a>                                oa_ev_pan_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
+<span id="cb14-22"><a href="#cb14-22" aria-hidden="true" tabindex="-1"></a>                            <span class="cn">TRUE</span> <span class="sc">~</span> <span class="dv">0</span>),</span>
+<span id="cb14-23"><a href="#cb14-23" aria-hidden="true" tabindex="-1"></a>         <span class="co"># HPIV</span></span>
+<span id="cb14-24"><a href="#cb14-24" aria-hidden="true" tabindex="-1"></a>         <span class="at">oa_hpiv_pos =</span> <span class="fu">case_when</span>(oa_hpiv_1or2_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
+<span id="cb14-25"><a href="#cb14-25" aria-hidden="true" tabindex="-1"></a>                              oa_hpiv_3or4_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
+<span id="cb14-26"><a href="#cb14-26" aria-hidden="true" tabindex="-1"></a>                              <span class="cn">TRUE</span> <span class="sc">~</span> <span class="dv">0</span>),</span>
+<span id="cb14-27"><a href="#cb14-27" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb14-28"><a href="#cb14-28" aria-hidden="true" tabindex="-1"></a>        <span class="co"># HCOV</span></span>
+<span id="cb14-29"><a href="#cb14-29" aria-hidden="true" tabindex="-1"></a>         <span class="at">oa_hcov_pos =</span> <span class="fu">case_when</span>(oa_hcov_nl63_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
+<span id="cb14-30"><a href="#cb14-30" aria-hidden="true" tabindex="-1"></a>                                 oa_hcov_229e_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
+<span id="cb14-31"><a href="#cb14-31" aria-hidden="true" tabindex="-1"></a>                                 oa_hcov_hku1_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
+<span id="cb14-32"><a href="#cb14-32" aria-hidden="true" tabindex="-1"></a>                                 oa_hcov_oc43_pos <span class="sc">==</span> <span class="dv">1</span> <span class="sc">~</span> <span class="dv">1</span>,</span>
+<span id="cb14-33"><a href="#cb14-33" aria-hidden="true" tabindex="-1"></a>                                 <span class="cn">TRUE</span> <span class="sc">~</span> <span class="dv">0</span>)</span>
+<span id="cb14-34"><a href="#cb14-34" aria-hidden="true" tabindex="-1"></a>        ) <span class="sc">|&gt;</span></span>
+<span id="cb14-35"><a href="#cb14-35" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>oa_hcov_nl63_pos, <span class="sc">-</span>oa_hcov_229e_pos, <span class="sc">-</span>oa_hcov_hku1_pos, <span class="sc">-</span>oa_hcov_oc43_pos,</span>
+<span id="cb14-36"><a href="#cb14-36" aria-hidden="true" tabindex="-1"></a>         <span class="sc">-</span>oa_hpiv_1or2_pos, <span class="sc">-</span>oa_hpiv_3or4_pos,</span>
+<span id="cb14-37"><a href="#cb14-37" aria-hidden="true" tabindex="-1"></a>         <span class="sc">-</span>oa_ev_d68_pos, <span class="sc">-</span>oa_ev_pan_pos, <span class="sc">-</span>oa_flu_a_h1_pos, <span class="sc">-</span>oa_flu_a_h3_pos, <span class="sc">-</span>oa_flu_a_noh1h3_pos, <span class="sc">-</span>oa_flu_b_pos,</span>
+<span id="cb14-38"><a href="#cb14-38" aria-hidden="true" tabindex="-1"></a>         <span class="sc">-</span>oa_rsv_a_pos, <span class="sc">-</span>oa_rsv_b_pos)</span>
+<span id="cb14-39"><a href="#cb14-39" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-40"><a href="#cb14-40" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-41"><a href="#cb14-41" aria-hidden="true" tabindex="-1"></a><span class="co"># For many of the viruses, we only care about the OA Sx or pre sx eligible swabs</span></span>
+<span id="cb14-42"><a href="#cb14-42" aria-hidden="true" tabindex="-1"></a>dat_swab_minimum_collapsed_oa_sx <span class="ot">&lt;-</span> dat_swab_minimum_collapsed <span class="sc">|&gt;</span> <span class="fu">filter</span>(oa_elig_sx <span class="sc">==</span> <span class="dv">1</span> <span class="sc">|</span></span>
+<span id="cb14-43"><a href="#cb14-43" aria-hidden="true" tabindex="-1"></a>                                                     oa_elig_presx <span class="sc">==</span> <span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
 </section>
 </section>
 <section id="save-datasets-for-next-steps" class="level1" data-number="11">
@@ -683,17 +707,17 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="real-data" class="level2" data-number="11.1">
 <h2 data-number="11.1" class="anchored" data-anchor-id="real-data"><span class="header-section-number">11.1</span> Real data</h2>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="fu">saveRDS</span>(dat_dem_enrl, here<span class="sc">::</span><span class="fu">here</span>(<span class="st">"data/derived/dat_dem_enrl.rds"</span>))</span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="fu">saveRDS</span>(dat_swab_minimum, here<span class="sc">::</span><span class="fu">here</span>(<span class="st">"data/derived/dat_swab_minimum.rds"</span>))</span>
-<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(dat_swab_minimum_collapsed, here<span class="sc">::</span><span class="fu">here</span>(<span class="st">"data/derived/dat_swab_minimum_collapsed.rds"</span>))</span>
-<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(dat_swab_minimum_collapsed_oa_sx,  here<span class="sc">::</span><span class="fu">here</span>(<span class="st">"data/derived/dat_swab_minimum_collapsed_oa_sx.rds"</span>))</span>
-<span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb13-9"><a href="#cb13-9" aria-hidden="true" tabindex="-1"></a><span class="fu">saveRDS</span>(dat_swab_minimum_oa_sx, here<span class="sc">::</span><span class="fu">here</span>(<span class="st">"data/derived/dat_swab_minimum_oa_sx.rds"</span>))</span>
-<span id="cb13-10"><a href="#cb13-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb13-11"><a href="#cb13-11" aria-hidden="true" tabindex="-1"></a><span class="fu">saveRDS</span>(base_ids, here<span class="sc">::</span><span class="fu">here</span>(<span class="st">"data/derived/base_ids.rds"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="fu">saveRDS</span>(dat_dem_enrl, here<span class="sc">::</span><span class="fu">here</span>(<span class="st">"data/derived/dat_dem_enrl.rds"</span>))</span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="fu">saveRDS</span>(dat_swab_minimum, here<span class="sc">::</span><span class="fu">here</span>(<span class="st">"data/derived/dat_swab_minimum.rds"</span>))</span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(dat_swab_minimum_collapsed, here<span class="sc">::</span><span class="fu">here</span>(<span class="st">"data/derived/dat_swab_minimum_collapsed.rds"</span>))</span>
+<span id="cb15-6"><a href="#cb15-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb15-7"><a href="#cb15-7" aria-hidden="true" tabindex="-1"></a><span class="fu">write_rds</span>(dat_swab_minimum_collapsed_oa_sx,  here<span class="sc">::</span><span class="fu">here</span>(<span class="st">"data/derived/dat_swab_minimum_collapsed_oa_sx.rds"</span>))</span>
+<span id="cb15-8"><a href="#cb15-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb15-9"><a href="#cb15-9" aria-hidden="true" tabindex="-1"></a><span class="fu">saveRDS</span>(dat_swab_minimum_oa_sx, here<span class="sc">::</span><span class="fu">here</span>(<span class="st">"data/derived/dat_swab_minimum_oa_sx.rds"</span>))</span>
+<span id="cb15-10"><a href="#cb15-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb15-11"><a href="#cb15-11" aria-hidden="true" tabindex="-1"></a><span class="fu">saveRDS</span>(base_ids, here<span class="sc">::</span><span class="fu">here</span>(<span class="st">"data/derived/base_ids.rds"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 
 

@@ -1,5 +1,5 @@
 ---
-title: "Run all time-varying cox models"
+title: "Create age-specific tables"
 format:
   html:
     code-summary: "Show code"
@@ -12,8 +12,6 @@ editor: visual
 ```{r}
 knitr::opts_chunk$set(echo = T, warning=F, message=F)
 ```
-
-
 
 ```{r message=F, warning=F}
 pacman::p_load(tidyverse,
@@ -66,10 +64,6 @@ wd <- "data/derived/"
 coef_age_strat <- readRDS(here::here("output/coef_age_strat.rds"))
 coef_age_strat_asyx <- readRDS(here::here("output/coef_age_strat_asyx.rds"))
 ```
-
-
-
-
 
 ```{r}
 age_order <- c("< 5 yr", "5-11 yr", "12-17 yr", "18-49 yr")
@@ -437,5 +431,3 @@ purrr::iwalk(tbls_age_paged, \(tb, nm) {
          expand = 10, vwidth = 2400)
 })
 ```
-
-

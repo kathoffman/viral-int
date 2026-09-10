@@ -721,7 +721,6 @@ tidy_age_specific <- function(fits) {
 }
 ```
 
-
 ## function to Run TV cox models for first and re-infection
 
 ```{r}
@@ -762,7 +761,6 @@ run_all_tv_models <- function(primary_one_row_secondary_each_col) {
 
 ```
 
-
 # Sequentially run and save each slightly different results data frame.
 
 ```{r}
@@ -789,10 +787,9 @@ results_asyx_14 <- run_all_tv_models(porsec_asyx_14)
 saveRDS(results_asyx_14, here::here(out_dir, "results_asyx_14.rds"))
 ```
 
-## Age-interaction estimates 
+## Age-interaction estimates
 
 ### without asymptomatics included
-
 
 ```{r}
 results_tv_cox_first_infection_age_strat <-
@@ -849,7 +846,7 @@ saveRDS(coef_age_strat_asyx, here::here("output/coef_age_strat_asyx.rds"))
 
 ### Run all the corrected swab dataset files
 
-```{r}
+```{r eval=F}
 dir.create(here::here("data/derived/matched_cox"), showWarnings = FALSE)
 cox_dir <- here::here("data/derived/matched_cox")
 
@@ -891,7 +888,7 @@ tictoc::toc()
 
 ```
 
-```{r}
+```{r eval=F}
 cox_files <- list.files(
   here::here("data/derived/matched_cox"),
   full.names = TRUE
@@ -916,10 +913,7 @@ tictoc::toc()
 saveRDS(cox_sc2, here::here("output/cox_matched_all_results.rds"))
 ```
 
-
-
-
-```{r}
+```{r eval=F}
 cox_age_dir <- here::here("data/derived/matched_cox_age_strat")
 dir.create(cox_age_dir, showWarnings = FALSE)
 
@@ -966,10 +960,8 @@ saveRDS(coef_age_strat_mc, here::here("output/coef_age_strat_mc.rds"))
 
 ```
 
-
-
-
 Use this to run this file in the background
+
 ```{r eval=F}
 
 px <- callr::r_bg(
@@ -991,8 +983,3 @@ while (px$is_alive()) {
 cat(px$read_output_lines(), sep = "\n")
 cat(px$read_error_lines(), sep = "\n")
 ```
-
-
-
-
-

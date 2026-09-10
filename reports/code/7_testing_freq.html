@@ -266,6 +266,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#oa-results-only" id="toc-oa-results-only" class="nav-link" data-scroll-target="#oa-results-only"><span class="header-section-number">12.2</span> OA Results only</a></li>
   <li><a href="#combined-figure-for-supplement" id="toc-combined-figure-for-supplement" class="nav-link" data-scroll-target="#combined-figure-for-supplement"><span class="header-section-number">12.3</span> Combined figure for supplement</a></li>
   </ul></li>
+  <li><a href="#investigate-the-flags" id="toc-investigate-the-flags" class="nav-link" data-scroll-target="#investigate-the-flags"><span class="header-section-number">13</span> Investigate the flags</a></li>
   </ul>
 </nav>
     </div>
@@ -293,18 +294,36 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>dat_swab_minimum_corrected <span class="ot">&lt;-</span> <span class="fu">read_rds</span>(here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"dat_swab_minimum_corrected.rds"</span>))</span>
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>dat_swab_minimum_oa_sx <span class="ot">&lt;-</span> <span class="fu">read_rds</span>(here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"dat_swab_minimum_oa_sx.rds"</span>))</span>
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>illness_episodes_mapped <span class="ot">&lt;-</span> <span class="fu">read_rds</span>(here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_before_correction_14.rds"</span>)) <span class="sc">|&gt;</span></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">illness_collapsed =</span> <span class="fu">case_when</span>(</span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"hpiv"</span>) <span class="sc">~</span> <span class="st">"HPIV"</span>,</span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"adv"</span>) <span class="sc">~</span> <span class="st">"ADV"</span>,</span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"ev"</span>) <span class="sc">~</span> <span class="st">"EV"</span>,</span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"flu"</span>) <span class="sc">~</span> <span class="st">"FLU"</span>,</span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"hcov"</span>) <span class="sc">~</span> <span class="st">"HCOV"</span>,</span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"hmpv"</span>) <span class="sc">~</span> <span class="st">"HMPV"</span>,</span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"rhino"</span>) <span class="sc">~</span> <span class="st">"RV"</span>,</span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"rsv"</span>) <span class="sc">~</span> <span class="st">"RSV"</span>,</span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"sars"</span>) <span class="sc">~</span> <span class="st">"SC2"</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>  )) </span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>dat_swab_dm_clean <span class="ot">&lt;-</span> <span class="fu">read_rds</span>(here<span class="sc">::</span><span class="fu">here</span>(<span class="st">"data/derived/flat_files/dat_swab.rds"</span>))</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>dat_oa_flags <span class="ot">&lt;-</span> dat_swab_dm_clean <span class="sc">|&gt;</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(ptid, swab_dt, <span class="fu">starts_with</span>(<span class="st">"oa_elig"</span>))</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>illness_episodes_mapped <span class="ot">&lt;-</span> <span class="fu">read_rds</span>(here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_before_correction_14.rds"</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">illness_collapsed =</span> <span class="fu">case_when</span>(</span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"hpiv"</span>) <span class="sc">~</span> <span class="st">"HPIV"</span>,</span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"adv"</span>) <span class="sc">~</span> <span class="st">"ADV"</span>,</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"ev"</span>) <span class="sc">~</span> <span class="st">"EV"</span>,</span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"flu"</span>) <span class="sc">~</span> <span class="st">"FLU"</span>,</span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"hcov"</span>) <span class="sc">~</span> <span class="st">"HCOV"</span>,</span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"hmpv"</span>) <span class="sc">~</span> <span class="st">"HMPV"</span>,</span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"rhino"</span>) <span class="sc">~</span> <span class="st">"RV"</span>,</span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"rsv"</span>) <span class="sc">~</span> <span class="st">"RSV"</span>,</span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"sars"</span>) <span class="sc">~</span> <span class="st">"SC2"</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>  )) </span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>illness_episodes_mapped_asyx <span class="ot">&lt;-</span> <span class="fu">read_rds</span>(here<span class="sc">::</span><span class="fu">here</span>(wd, <span class="st">"all_illness_episodes_mapped_asyx_14.rds"</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">illness_collapsed =</span> <span class="fu">case_when</span>(</span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"hpiv"</span>) <span class="sc">~</span> <span class="st">"HPIV"</span>,</span>
+<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"adv"</span>) <span class="sc">~</span> <span class="st">"ADV"</span>,</span>
+<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"ev"</span>) <span class="sc">~</span> <span class="st">"EV"</span>,</span>
+<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"flu"</span>) <span class="sc">~</span> <span class="st">"FLU"</span>,</span>
+<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"hcov"</span>) <span class="sc">~</span> <span class="st">"HCOV"</span>,</span>
+<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"hmpv"</span>) <span class="sc">~</span> <span class="st">"HMPV"</span>,</span>
+<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"rhino"</span>) <span class="sc">~</span> <span class="st">"RV"</span>,</span>
+<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"rsv"</span>) <span class="sc">~</span> <span class="st">"RSV"</span>,</span>
+<span id="cb1-41"><a href="#cb1-41" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_detect</span>(illness, <span class="st">"sars"</span>) <span class="sc">~</span> <span class="st">"SC2"</span></span>
+<span id="cb1-42"><a href="#cb1-42" aria-hidden="true" tabindex="-1"></a>  )) </span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
 </section>
@@ -341,9 +360,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>    swab_3weeks_before_after</span>
 <span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a>  )</span>
 <span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a>swabs_near_illness <span class="sc">|&gt;</span></span>
-<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>  <span class="fu">distinct</span>(ptid, illness_start_dt, illness) <span class="sc">|&gt;</span></span>
-<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a>  <span class="fu">nrow</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>swabs_near_illness <span class="sc">|&gt;</span></span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a>  <span class="fu">distinct</span>(ptid, illness_start_dt, illness) <span class="sc">|&gt;</span></span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a>  <span class="fu">nrow</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-stdout">
 <pre><code>[1] 10838</code></pre>
@@ -1713,9 +1733,22 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 </div>
 </div>
-
-
 </section>
+</section>
+<section id="investigate-the-flags" class="level1" data-number="13">
+<h1 data-number="13"><span class="header-section-number">13</span> Investigate the flags</h1>
+<div class="cell">
+<details class="code-fold">
+<summary>Show the code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb41"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a>swabs_near_illness <span class="sc">|&gt;</span></span>
+<span id="cb41-2"><a href="#cb41-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(swab_3weeks_before_after <span class="sc">==</span> <span class="st">"After"</span>) <span class="sc">|&gt;</span></span>
+<span id="cb41-3"><a href="#cb41-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(illness <span class="sc">==</span> <span class="st">"oa_sars_cov_2_pos"</span>) <span class="sc">|&gt;</span></span>
+<span id="cb41-4"><a href="#cb41-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">left_join</span>(dat_oa_flags, <span class="at">by=</span><span class="fu">c</span>(<span class="st">"ptid"</span>,<span class="st">"swab_dt"</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb41-5"><a href="#cb41-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span>oa_elig_sars_cov_2)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+
+
 </section>
 
 </main> <!-- /main -->

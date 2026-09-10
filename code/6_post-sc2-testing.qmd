@@ -1,0 +1,298 @@
+---
+title: "Testing frequency +/- 3 weeks surrounding an infection"
+execute:
+  echo: true
+  warning: false
+  message: false
+format:
+  html:
+    code-fold: true
+    code-summary: "Show the code"
+    toc: true
+    toc-depth: 3
+editor: visual
+---
+
+# Setup
+
+```{r}
+library(tidyverse)
+library(gt)
+library(gtsummary)
+library(patchwork)
+
+wd <- "data/derived"
+
+base_ids <- read_rds(here::here(wd, "base_ids.rds"))
+
+dat_swab_minimum <- read_rds(here::here(wd, "dat_swab_minimum.rds"))
+dat_swab_minimum_corrected <- read_rds(here::here(wd, "dat_swab_minimum_corrected.rds"))
+dat_swab_minimum_oa_sx <- read_rds(here::here(wd, "dat_swab_minimum_oa_sx.rds"))
+
+dat_swab_dm_clean <- read_rds(here::here("data/derived/flat_files/dat_swab.rds"))
+
+dat_oa_flags <- dat_swab_dm_clean |>
+  select(ptid, swab_dt, starts_with("oa_elig"))
+
+illness_episodes_mapped <- read_rds(here::here(wd, "all_illness_episodes_mapped_before_correction_14.rds")) |>
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  )) 
+
+illness_episodes_mapped_asyx <- read_rds(here::here(wd, "all_illness_episodes_mapped_asyx_14.rds")) |>
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  )) 
+```
+
+
+
+```{r}
+dat_sc2_timeline_tmp <-
+  illness_episodes_mapped_asyx |>
+  filter(illness == "oa_sars_cov_2_pos") |>
+  select(ptid, illness, illness_collapsed, illness_start_dt) |>
+  left_join(dat_swab_minimum, by = "ptid") |>
+  filter(
+    swab_dt %within% interval(
+      illness_start_dt + days(1),
+      illness_start_dt + weeks(3)
+    )
+  ) |>
+  select(
+    ptid,
+    illness,
+    illness_collapsed,
+    illness_start_dt,
+    swab_dt,
+    oa_elig_sx,
+    oa_elig_presx,
+    ends_with("pos")
+  ) 
+
+dat_sc2_timeline_tmp |>
+  group_by(ptid, illness_start_dt) |>
+ filter(
+    any(
+      if_any(matches("oa_(flu|rsv).*_pos"), ~ .x %in% 1) &
+        !oa_elig_sx %in% 1 &
+        !oa_elig_presx %in% 1
+    )
+  ) |>
+  ungroup() |>
+  distinct(ptid, illness_start_dt)
+
+dat_sc2_timeline_tmp |>
+  group_by(ptid, illness_start_dt) |>
+ filter(
+    any(
+      if_any(matches("oa_(flu|rsv).*_pos"), ~ .x %in% 1) 
+    )
+  ) |>
+  ungroup() |>
+  distinct(ptid, illness_start_dt)
+
+
+dat_sc2_timeline_tmp |>
+  group_by(ptid, illness_start_dt) |>
+ filter(
+    any(
+      if_any(matches("oa_(flu|rsv).*_pos"), ~ .x %in% 1) 
+    )
+  ) |>
+  ungroup() |>
+  filter(if_any(matches("oa_(flu|rsv).*_pos"), ~ .x %in% 1)) |>
+  select(ptid, illness_start_dt, swab_dt,  contains("rsv"), contains("flu"), oa_elig_sx, oa_elig_presx) |>
+  gt::gt()
+
+# remove the following combinations:
+
+dat_sc2_timeline_tmp |>
+  group_by(ptid, illness_start_dt) |>
+ filter(
+    any(
+      if_any(matches("oa_(flu|rsv).*_pos"), ~ .x %in% 1) 
+    )
+  ) |>
+  ungroup() |>
+  filter(if_any(matches("oa_(flu|rsv).*_pos"), ~ .x %in% 1)) |>
+  select(ptid, illness_start_dt, swab_dt,  contains("rsv"), contains("flu"), oa_elig_sx, oa_elig_presx)
+```
+
+```{r}
+dat_prepped <- dat_sc2_timeline_tmp |>
+  group_by(ptid, illness_start_dt) |>
+ filter(
+    any(
+      if_any(matches("oa_(flu|rsv).*_pos"), ~ .x %in% 1) &
+        !oa_elig_sx %in% 1 &
+        !oa_elig_presx %in% 1
+    )
+  ) |>
+  ungroup() |>
+  mutate(
+    viruses_pos = {
+      m  <- across(c(ends_with("pos"), -oa_sars_cov_2_pos))
+      nm <- names(m) |> str_remove("^oa_") |> str_remove("_pos$")
+      apply(m, 1, \(r) paste(nm[r %in% 1], collapse = ", "))
+    },
+    viruses_pos = na_if(viruses_pos, "")
+  ) |>
+  relocate(viruses_pos, .after = swab_dt) |>
+  left_join(dat_swab_dm_clean |> select(ptid, swab_dt, contains("oa_elig"))) |>
+  mutate(
+  trio_status = case_when(
+  is.na(viruses_pos)                                              ~ "none detected",
+  str_detect(viruses_pos, ",")  & str_detect(viruses_pos, "rsv|flu") ~ "multi with trio",
+  !str_detect(viruses_pos, ",") & str_detect(viruses_pos, "rsv|flu") ~ "single",
+  TRUE                                                            ~ "no trio"
+),
+sx_elig = case_when(
+  oa_elig_sx %in% 1 | oa_elig_presx %in% 1 ~ "OA Elig SX",
+  oa_elig_sars_cov_2 %in% 1 | oa_elig_flu_a %in% 1 | oa_elig_flu_b %in% 1 |
+    oa_elig_rsv_a %in% 1 | oa_elig_rsv_b %in% 1 ~ "OA Elig Trio",
+  oa_elig_flag %in% 1 ~ "OA Elig unknown",
+  TRUE ~ "Non-OA"
+)) |>
+  mutate(pos_status = case_when(!is.na(viruses_pos) ~ "Positive",
+                                TRUE ~ "Negative")) |>
+mutate(
+    sx_elig = factor(
+      sx_elig,
+      levels = c("OA Elig SX", "OA Elig Trio", "Non-OA")
+    )
+  )
+
+
+oa_elig_shapes <-
+  c(
+  "Non-OA" = 15,
+  "OA Elig SX" = 16,
+  "OA Elig Trio" = 17
+  )
+```
+
+```{r}
+get_weekly_swab_day <- function(ptid_i, dat) {
+  dat |>
+    filter(ptid == ptid_i) |>
+    filter(oa_elig_sx != 1 & oa_elig_presx != 1) |>
+    mutate(dow = wday(swab_dt, label = FALSE, week_start = 1)) |>
+    count(dow, sort = TRUE) |>
+    mutate(prop = n / sum(n)) |>
+    slice(1) |>
+    pull(dow)
+}
+
+weekly_swab_days <- dat_prepped |>
+  distinct(ptid) |>
+  mutate(
+    likely_swab_dow = map_int(ptid, \(p) get_weekly_swab_day(p, dat_swab_minimum))
+  )
+
+# generate scheduled swab dates for one ptid
+get_scheduled_dates <- function(ptid_i, dat, weekly_swab_days) {
+  
+  dow_target <- weekly_swab_days |>
+    filter(ptid == ptid_i) |>
+    pull(likely_swab_dow)
+  
+  date_range <- dat |> filter(ptid == ptid_i) |> pull(swab_dt)
+  
+  all_dates <- seq(min(date_range), max(date_range), by = "1 day")
+  all_dates[wday(all_dates, week_start = 1) == dow_target]
+}
+
+plot_one <- function(d) {
+  d_pos <- filter(d, !is.na(viruses_pos))
+  
+  ptid_i <- unique(d$ptid)
+  scheduled_dates <- get_scheduled_dates(ptid_i, d, weekly_swab_days)
+  sc2_dates <- seq(unique(d$illness_start_dt) + days(3), unique(d$illness_start_dt) + days(21), by = 3)
+  
+  ggplot(d, aes(swab_dt, 1, col = pos_status, shape = sx_elig)) +
+    geom_vline(
+      xintercept = scheduled_dates,
+      colour     = "grey70",
+      linetype   = "solid"
+    ) +
+    geom_vline(
+      xintercept = sc2_dates,
+      colour     = "blue",
+      linetype   = "twodash",
+      linewidth  = 0.4,
+     alpha      = 0.6
+    ) +
+    geom_point(size = 2) +
+    ggrepel::geom_text_repel(
+      data = d_pos,
+      aes(label = viruses_pos),
+      size = 2.5, direction = "y", nudge_y = 0.04,
+      segment.colour = "grey70", min.segment.length = 0.01
+    ) +
+    geom_vline(
+      xintercept = unique(d$illness_start_dt),
+      linetype = "dashed", colour = "grey40"
+    ) +
+    scale_color_manual(values = c("grey20","red")) +
+    scale_y_continuous(limits = c(0.85, 1.15), breaks = NULL) +
+    scale_shape_manual(values = oa_elig_shapes, drop = FALSE) +
+    labs(x = NULL, y = NULL,
+         title = unique(as.character(d$ptid))) +
+    theme_classic() +
+    theme(panel.grid.major.y = element_blank())
+}
+
+plots <- dat_prepped |>
+  group_split(ptid) |>
+  map(plot_one)
+```
+
+
+
+```{r fig.height=30, fig.width=8}
+wrap_plots(plots, ncol = 1) +
+  plot_layout(guides = "collect") &
+  theme(legend.position = "right")
+
+# wrap_plots(
+#   map(seq_along(plots), \(i) list(plots[[i]], plots2[[i]])) |> list_flatten(),
+#   ncol = 1
+# ) +
+#   plot_layout(guides = "collect") &
+#   theme(legend.position = "right")
+```
+
+```{r}
+
+```
+
+
+
+```{r fig.height=10, eval=F}
+walk(
+  split(plots, ceiling(seq_along(plots) / 8)),
+  \(p) print(
+    wrap_plots(p, ncol = 1) +
+      plot_layout(guides = "collect") &
+      theme(legend.position = "right")
+  )
+)
+```
+

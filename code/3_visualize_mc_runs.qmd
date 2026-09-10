@@ -329,50 +329,50 @@ make_hr_table <- function(results,
 ```
 
 ```{r}
-cox_sc2 |>
-  filter(asyx == F) |>
-  mutate(term = parse_number(term)) |>
-  filter(term < 60) |>
-  ggplot(aes(estimate)) +
-  geom_histogram() +
-  facet_grid(outcome ~ term) +
-  theme_bw() +
-  labs(title = "Distribution of hazard ratio estimates for SC2 exposure within ___ days",
-       subtitle = "For 500 swab data samples; asymptomatic infections not included",
-       x = "Hazard ratio estimate",
-       y = "Count") +
-  geom_vline(xintercept = 1, linetype = "dashed")
+# cox_sc2 |>
+#   filter(asyx == F) |>
+#   mutate(term = parse_number(term)) |>
+#   filter(term < 60) |>
+#   ggplot(aes(estimate)) +
+#   geom_histogram() +
+#   facet_grid(outcome ~ term) +
+#   theme_bw() +
+#   labs(title = "Distribution of hazard ratio estimates for SC2 exposure within ___ days",
+#        subtitle = "For 500 swab data samples; asymptomatic infections not included",
+#        x = "Hazard ratio estimate",
+#        y = "Count") +
+#   geom_vline(xintercept = 1, linetype = "dashed")
 
-
-cox_sc2 |>
-  filter(asyx == F) |>
-  mutate(term = parse_number(term)) |>
-  filter(term < 60) |>
-  ggplot(aes(factor(term), estimate)) +
-  geom_boxplot(outlier.color=NA, width=.2) +
-  geom_jitter(size=.5, alpha=.5) +
-  facet_wrap(~outcome) +
-  theme_bw() +
-  labs(title = "Distribution of hazard ratio estimates for SC2 exposure within ___ days",
-       subtitle = "For 500 swab data samples; asymptomatic infections not included",
-       x = "Hazard ratio estimate",
-       y = "aHR Estimate") +
-  geom_vline(xintercept = 1, linetype = "dashed") +
-  theme(axis.title.y = element_text(angle=0, vjust=.5))
-
-
-cox_sc2 |>
-  filter(asyx == T) |>
-  mutate(term = parse_number(term)) |>
-  ggplot(aes(estimate)) +
-  geom_histogram() +
-  facet_grid(outcome ~ term) +
-  theme_bw() +
-  labs(title = "Distribution of hazard ratio estimates for SC2 exposure within ___ days",
-       subtitle = "For 500 swab data samples; asymptomatic infections included",
-       x = "Hazard ratio estimate",
-       y = "Count") +
-  geom_vline(xintercept = 1, linetype = "dashed")
+# 
+# cox_sc2 |>
+#   filter(asyx == F) |>
+#   mutate(term = parse_number(term)) |>
+#   filter(term < 60) |>
+#   ggplot(aes(factor(term), estimate)) +
+#   geom_boxplot(outlier.color=NA, width=.2) +
+#   geom_jitter(size=.5, alpha=.5) +
+#   facet_wrap(~outcome) +
+#   theme_bw() +
+#   labs(title = "Distribution of hazard ratio estimates for SC2 exposure within ___ days",
+#        subtitle = "For 500 swab data samples; asymptomatic infections not included",
+#        x = "Hazard ratio estimate",
+#        y = "aHR Estimate") +
+#   geom_vline(xintercept = 1, linetype = "dashed") +
+#   theme(axis.title.y = element_text(angle=0, vjust=.5))
+# 
+# 
+# cox_sc2 |>
+#   filter(asyx == T) |>
+#   mutate(term = parse_number(term)) |>
+#   ggplot(aes(estimate)) +
+#   geom_histogram() +
+#   facet_grid(outcome ~ term) +
+#   theme_bw() +
+#   labs(title = "Distribution of hazard ratio estimates for SC2 exposure within ___ days",
+#        subtitle = "For 500 swab data samples; asymptomatic infections included",
+#        x = "Hazard ratio estimate",
+#        y = "Count") +
+#   geom_vline(xintercept = 1, linetype = "dashed")
 ```
 
 ```{r}
@@ -391,17 +391,32 @@ sc2_resamp <- cox_sc2 |>
   mutate(term = parse_number(term)) |>
   filter(term < 60) 
 
-sc2_resamp_medians <-
-  sc2_resamp |>
-  group_by(term, outcome) |>
-  summarize(median = median(estimate),
-            median_ci_low = median(conf.low), 
-            median_ci_high = median(conf.high),
-            perc_ci_low = quantile(estimate, .025),
-            perc_ci_high = quantile(estimate, .975)
-            )
+sc2_orig_asyx <- results_asyx_14$first_infection |>
+  make_coef_df() |>
+  filter(exposure_type == "sc2") |>
+  mutate(term = parse_number(term)) |>
+  filter(term < 60) |>
+  select(outcome, term, estimate, conf.low, conf.high) # |>
+  #mutate(conf.low  = pmax(conf.low, 0),
+  #       conf.high = pmin(conf.high, 3.5))   # clamp to panel range
 
-sc2_resamp |>
+sc2_resamp_asyx <- cox_sc2 |>
+  filter(asyx == T) |>
+  mutate(term = parse_number(term)) |>
+  filter(term < 60) 
+
+# sc2_resamp_medians <-
+#   sc2_resamp |>
+#   group_by(term, outcome) |>
+#   summarize(median = median(estimate),
+#             median_ci_low = median(conf.low), 
+#             median_ci_high = median(conf.high),
+#             perc_ci_low = quantile(estimate, .025),
+#             perc_ci_high = quantile(estimate, .975)
+#             )
+
+
+p1 <- sc2_resamp |>
   ggplot(aes(estimate)) +
   geom_rect(data = sc2_orig,
             aes(xmin = conf.low, xmax = conf.high, ymin = -Inf, ymax = Inf),
@@ -414,11 +429,54 @@ sc2_resamp |>
   facet_grid(outcome ~ term) +
   coord_cartesian(xlim = c(0, 3.5)) +
   theme_bw() +
-  labs(title = "Distribution of hazard ratio estimates for SC2 exposure within ___ days",
-       subtitle = "For 500 swab data samples; asymptomatic infections not included",
-       caption = "Blue line: original estimate before resampling; band: 95% CI",
-       x = "Hazard ratio estimate",
+  labs(title = "Symptomatic infections only",
+      # caption = "Blue line: original estimate before resampling; band: 95% CI",
+       x = "Adjusted hazard ratio estimate",
        y = "Count") +
-  geom_vline(xintercept = 1, linetype = "dashed")
+  geom_vline(xintercept = 1, linetype = "dashed") +
+  theme(axis.text.y = element_text(size=5))
+
+
+p2 <- sc2_resamp_asyx |>
+  ggplot(aes(estimate)) +
+  geom_rect(data = sc2_orig_asyx,
+            aes(xmin = conf.low, xmax = conf.high, ymin = -Inf, ymax = Inf),
+            inherit.aes = FALSE, fill = "#2166AC", alpha = 0.15) +
+  geom_histogram(fill = "grey55", colour = NA) +
+  # geom_density() +
+  geom_vline(xintercept = 1, linetype = "dashed") +
+  geom_vline(data = sc2_orig_asyx, aes(xintercept = estimate),
+             colour = "#2166AC", linewidth = 0.6) +
+  facet_grid(outcome ~ term) +
+  coord_cartesian(xlim = c(0, 3.5)) +
+  theme_bw() +
+  labs(title = "Asymptomatic infections included for SC2, RSV, and FLU",
+      # caption = "Blue line: original estimate before resampling; band: 95% CI",
+       x = "Adjusted hazard ratio estimate",
+       y = "Count") +
+  geom_vline(xintercept = 1, linetype = "dashed")  +
+  theme(axis.text.y = element_text(size=5))
+
+```
+
+
+```{r }
+p1 / p2 +
+  patchwork::plot_annotation(
+    title   = "Distribution of aHR estimates for SC2 exposure within ___ days",
+    caption = "Blue line: original estimate before resampling; band: 95% CI.",
+    tag_levels = "A",
+    theme = theme(
+      plot.title = element_text(size = 14, hjust = 0.5, face = "bold"),
+      plot.caption = element_text(size = 8, colour = "grey40", hjust = 0.5),
+      plot.margin = margin(10, 10, 10, 10)
+    )
+  ) &
+  theme(
+    legend.position = "right",
+    plot.tag = element_text(face = "bold")
+  )
+
+ggsave(here::here("output/mc_dist.png"), width=7, height=10)
 ```
 

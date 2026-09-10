@@ -406,7 +406,7 @@ dat_swab_minimum <-
          ) |>
   select(
     ptid, swab_dt, 
-    oa_elig_sx, oa_elig_presx, 
+   contains("oa_elig"),
     cli_1:asx_cli_ari_ili,
     ends_with("_pos")
   ) |>
@@ -425,8 +425,34 @@ dat_swab_minimum <-
       select(ptid, dob, age_at_study_start),
     by = "ptid"
   )
-  
+```
 
+## Make critical edits to dat_swab_minimum based on overtesting post-SC2
+
+
+```{r}
+swab_edits <- read_csv(here::here("data/derived/swab_changes_post_sc2 - Sheet1.csv")) |>
+  janitor::clean_names()
+
+swab_removal <- 
+  swab_edits |> 
+  drop_na(swab_removal_date)
+
+swab_modifications <-
+  swab_edits |>
+  drop_na(swab_replacement_date)
+
+dat_swab_minimum <- dat_swab_minimum |>
+  anti_join(swab_removal, by = c("ptid", "swab_dt" = "swab_removal_date"))
+
+dat_swab_minimum <- dat_swab_minimum |>
+  left_join(swab_modifications, by = c("ptid", "swab_dt" = "swab_date_to_be_replaced")) |>
+  mutate(swab_dt = coalesce(swab_replacement_date, swab_dt)) |>
+  select(-swab_replacement_date)
+```
+
+
+```{r}
 # For many of the viruses, we only care about the OA Sx or pre sx eligible swabs
 dat_swab_minimum_oa_sx <- dat_swab_minimum |> filter(oa_elig_sx == 1 |
                                                      oa_elig_presx == 1)

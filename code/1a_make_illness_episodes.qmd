@@ -312,7 +312,7 @@ write_rds(all_illness_episodes_mapped_asyx_14,
 
 candidate samples are S=500 right now.
 
-```{r}
+```{r eval=F}
 drop_ids_list <- read_rds(here::here("data/derived/drop_ids_list.rds"))
 
 run_one_match <- function(i,
@@ -353,7 +353,7 @@ run_one_match <- function(i,
 
 ## Save each dat corrected list
 
-```{r }
+```{r eval=F}
 dir.create(here::here("data/derived/illness_episodes_corrected"), showWarnings = FALSE)
 
 dat_swab_minimum <-

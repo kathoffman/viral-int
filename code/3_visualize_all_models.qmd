@@ -31,6 +31,7 @@ pacman::p_load(tidyverse,
                # tidylog,
                sas7bdat, # Log transformations and SAS file support
                gt,
+               ggh4x,
                patchwork,
                gtsummary, # Used for summarizing data and creating tables
                furrr,  
@@ -216,10 +217,10 @@ make_hr_table <- function(results,
     filter(str_detect(term, "primary_within")) |>
     mutate(
       outcome  = fct_relevel(outcome, pathogen_order),
-      exposure = fct_recode(
-        fct_relevel(factor(toupper(exposure_type)), pathogen_order),
-        "SC2*" = "SC2"
-      ),
+      exposure = fct_relevel(factor(toupper(exposure_type)), pathogen_order), # fct_recode(
+        #fct_relevel(factor(toupper(exposure_type)), pathogen_order),
+       # "SC2*" = "SC2"
+     # ),
       values   = sprintf("%.2f (%.2f, %.2f)", hazard_ratio, conf.low, conf.high)
     )
 
@@ -411,7 +412,7 @@ outcome_labels <-
 levels_outcome <- levels(outcome_labels$outcome_label)
 
 # need to wait until after i do the outcomes to add the asterisk to the SC2 exposure labels
-exposure_labels <- exposure_labels |> mutate(exposure_label = fct_recode(exposure_label, "SC2*" = "SC2"))
+# exposure_labels <- exposure_labels |> mutate(exposure_label = fct_recode(exposure_label, "SC2*" = "SC2"))
 
 ```
 
@@ -457,7 +458,7 @@ make_heatmap_df <- function(results) {
 }
 
 # create custom scale_fill to match the colors from the gt tables
-scale_fill_hr <- function(name = "Hazard\nratio") {
+scale_fill_hr <- function(name = "aHR") {
   scale_fill_gradientn(
     colours  = hr_colours,
     values   = scales::rescale(hr_values, from = c(0, 4)),
@@ -471,77 +472,66 @@ scale_fill_hr <- function(name = "Hazard\nratio") {
 }
 
 
-make_heatmap <- function(heat_df){
+make_heatmap <- function(heat_df, show_all = T) {
   
-   heat_df |>
-  ggplot(
-    aes(
-      x = term,
-      y = forcats::fct_rev(exposure_label),
-      fill = hazard_ratio
-    )
-  ) +
-        geom_tile(color = "white", linewidth = 0.4) +
-    #   geom_point(
-    #   data = ~ dplyr::filter(.x, is_sig),
-    #   shape = 21, fill = "white", color = "black",
-    #   stroke = 0.4, size = 1.5
-    # ) +
+  if (!show_all) {
+    heat_df <- heat_df |>
+      filter(exposure %in% c("rsv", "flu", "sc2") |
+               outcome %in% c("RSV", "SC2", "FLU"))
+  }
+  
+  # fixed cell height in mm
+  cell_height_mm <- 3
+  
+
+  p <- heat_df |>
+    ggplot(
+      aes(
+        x = term,
+        y = forcats::fct_rev(exposure_label),
+        fill = hazard_ratio
+      )
+    ) +
+    geom_tile(color = "white", linewidth = 0.4) +
     geom_point(
       data = ~ dplyr::filter(.x, non_estimable),
-       shape = 4,
-  color = "#7393b3",
-  stroke = 0.6,
-  size = 1.2
+      shape = 4, color = "#7393b3", stroke = 0.6, size = 1.2
     ) +
-geom_point(
-  data = ~ dplyr::filter(.x, is_sig_adj),
-  aes(fill = NULL),
-  shape = 21, fill = "white", color = "black",
-  stroke = 0.6, size = 1.5
-) +
     geom_point(
-  data = ~ dplyr::filter(.x, is_sig & !is_sig_adj),
-  shape = 18, color = "black",
- # stroke = 0.6, 
- size = 1,
- stroke = .6,
- # fill = NA
-) +
-
-  facet_wrap(~ outcome_label, nrow = 3, scales="free") +
-  scale_fill_hr() +
-  labs(
-    # x = "Exposure window (days)",
-    x = NULL,
-    y = NULL
-  ) +
-  theme_minimal(base_size = 11) +
-  theme(
-    panel.grid = element_blank(),
-    axis.ticks = element_blank(),
-
-    axis.text.x = element_text(
-      angle = 45,
-      hjust = 1,
-      size = 9
-    ),
-    
-    # axis.text.y = element_text("bold"),
-
-    axis.text.y = element_text(#face = "bold",
-                               size=8),
-
-    strip.text = element_text(
-      face = "bold",
-      size = 10
-    ),
-    strip.background = element_blank(),
-
-    legend.title = element_text(face = "bold"),
-    legend.position = "right",
-    plot.title = element_text(hjust = 0.5) # Centers the title
-  ) 
+      data = ~ dplyr::filter(.x, is_sig_adj),
+      aes(fill = NULL),
+      shape = 21, fill = "white", color = "black", stroke = 0.6, size = 1.5
+    ) +
+    geom_point(
+      data = ~ dplyr::filter(.x, is_sig & !is_sig_adj),
+      shape = 18, color = "black", size = 1, stroke = 0.6
+    ) +
+    ggh4x::facet_wrap2(~ outcome_label, 
+                       ncol = 3,
+                       scales = "free_y",
+                       axes   = "margins") +
+    scale_fill_hr() +
+    labs(x = NULL, y = NULL) +
+    theme_minimal(base_size = 11) +
+    theme(
+      panel.grid       = element_blank(),
+      axis.ticks       = element_blank(),
+      axis.text.x      = element_text(angle = 45, hjust = 1, size = 9),
+      axis.text.y      = element_text(size = 8),
+      strip.text       = element_text(face = "bold", size = 10),
+      strip.background = element_blank(),
+      legend.title     = element_text(face = "bold"),
+      legend.position  = "right",
+      plot.title       = element_text(hjust = 0.5)
+    )
+  
+  if(!show_all){
+    p <- p +
+      ggh4x::force_panelsizes(rows = c(3, 1.2, 1.2)) 
+  }
+  
+  return(p)
+  
 }
 
 ```
@@ -558,7 +548,9 @@ make_paneled_heatmap <- function(results_a,
                                  plot_title = NULL,
                                  plot_subtitle = NULL,
                                  caption = NULL,
-                                 ncol = 1) {
+                                 ncol = 1,
+                                 show_all = F
+                                 ) {
 
   panel_a <-
     results_a |>
@@ -569,7 +561,7 @@ make_paneled_heatmap <- function(results_a,
   panel_b <-
     results_b |>
     make_heatmap_df() |>
-    make_heatmap() +
+    make_heatmap(show_all = show_all) +
     labs(title = title_b, subtitle = subtitle_b)
   
   panel_theme <- theme(
@@ -581,7 +573,7 @@ make_paneled_heatmap <- function(results_a,
   )
 
   (panel_a + panel_theme) / (panel_b + panel_theme) +
-    patchwork::plot_layout(ncol = ncol, guides = "collect") +
+    patchwork::plot_layout(ncol = ncol, guides = "collect", heights = c(4, 2.8)) +
     patchwork::plot_annotation(
       title = plot_title,
       subtitle = plot_subtitle,
@@ -608,24 +600,24 @@ fig4 <-
   make_paneled_heatmap(
     results_a    = results_before_correction_14$first_infection,
     results_b    = results_asyx_14$first_infection,
-    title_a      = "Symptomatic illnesses only",
+    title_a      = "Illnesses only",
     # subtitle_a   = "Time-varying Cox models, adjusted for age and household size",
-    title_b      = "Asymptomatic SC2, FLU, and RSV illnesses included",
+    title_b      = "Asymptomatic SC2, FLU, and RSV illnesses included" #,
     # subtitle_b   = "Applies to SC2, FLU, and RSV exposures and outcomes",
     # plot_title   = "Pathogen-specific hazard ratios by exposure window",
-     caption = paste(
-      "White circles denote significance after multiple comparisons correction.\nSmall black circles denote significance before multiple comparisons correction.\nBlue X marks denote complete separation of outcome and exposure data\n*Post-infection SARS-CoV-2 was sampled at a higher rate than other pathogens due to study protocol."
+    # caption = paste(
+    #  "White circles denote significance after multiple comparisons correction.\nSmall black circles denote significance before multiple comparisons correction.\nBlue X marks denote complete separation of outcome and exposure data\n*Post-infection SARS-CoV-2 was sampled at a higher rate than other pathogens due to study protocol."
     )
-  )
+  
 
 fig4
 
 ggsave(
-  here::here("output/fig_heatmap_panels.png"),
+  here::here("output/fig_heatmap_panels_v2.png"),
   fig4,
   # device = cairo_pdf,
    width  = 8,
-  height = 12,
+  height = 10,
 )
 ```
 

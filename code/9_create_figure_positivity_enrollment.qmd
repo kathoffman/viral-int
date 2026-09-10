@@ -57,8 +57,8 @@ dat_dem_enrl <- read_rds(here::here("data/derived/dat_dem_enrl.rds"))
 
 base_ids <- read_rds(here::here("data/derived/base_ids.rds"))
 
-dat_swab_minimum <- read_rds(here::here("data/derived/dat_swab_minimum_corrected.rds"))
-dat_swab_minimum_oa_sx <- read_rds(here::here("data/derived/dat_swab_minimum_oa_sx_corrected.rds"))
+dat_swab_minimum <- read_rds(here::here("data/derived/dat_swab_minimum.rds"))
+dat_swab_minimum_oa_sx <- read_rds(here::here("data/derived/dat_swab_minimum_oa_sx.rds"))
 ```
 
 ## Temp figure for swab positivity
@@ -157,6 +157,45 @@ weekly_swabs <- dat2 |>
     .groups = "drop"
   ) |>
   filter(epi_week < as.Date("2024-03-30")) # filter out the last week -- looks weird
+
+# add in the  enrolled and withdrawn dates so we can compute compliance
+dat3 <- dat2 |>
+  select(ptid, swab_dt, epi_week) |>
+  left_join(dat_dem_enrl |> select(ptid, enrolled_date,withdrawal_date))
+
+study_end <- as.Date("2024-03-30")  # or a fixed end date
+
+enrollment_weeks <- dat3 |>
+  distinct(ptid, enrolled_date, withdrawal_date) |>
+  mutate(
+    withdrawal_date = coalesce(withdrawal_date, study_end),
+    first_week = ceiling_date(enrolled_date, unit = "week", week_start = 7),
+    last_week  = floor_date(withdrawal_date,  unit = "week", week_start = 7)
+  ) |>
+  filter(first_week <= last_week) |>
+  mutate(
+    epi_week = map2(first_week, last_week, \(s, e) seq(s, e, by = "1 week"))
+  ) |>
+  unnest(epi_week) |>
+  select(ptid, epi_week)
+
+# swab weeks actually observed
+swab_weeks <- dat3 |>
+  distinct(ptid, epi_week)
+
+had_swab_weeks <- 
+  enrollment_weeks |>
+  left_join(swab_weeks |> mutate(had_swab = TRUE), by = c("ptid", "epi_week")) |>
+  mutate(had_swab = coalesce(had_swab, FALSE))
+
+# median weekly swab compliance rate 
+had_swab_weeks |>
+  group_by(ptid) |>
+  summarize(perc_compliant_weeks = sum(had_swab) / n()) |>
+  ungroup() |>
+  pull(perc_compliant_weeks) |>
+  summary()
+  
 
 # total counts for scaling
 weekly_totals <- weekly_swabs |>
@@ -509,7 +548,6 @@ pA1 <- ggplot(enrollment_by_week, aes(epi_week, n_enrolled)) +
   geom_point(color = "gray30", size=.5, shape=15) +
   geom_col(data = weekly_swabs, aes(epi_week, n_ptids, fill = age_cat)) +
   scale_fill_manual(values = age_colors) +
-  theme_bw() +
   theme(axis.title.y = element_text(angle = 0, vjust = 0.5)) +
   # geom_col(alpha = 0.8) +
   scale_fill_manual(values = age_colors) +
@@ -756,3 +794,228 @@ dat_swab_minimum_oa_sx |>
     values_to = "n_positive"
   ) 
 ```
+
+# Prevalence plot
+
+## Data cleaning for plotting
+
+```{r}
+illness_labels_cats <-
+  data.frame(
+    illness = dat_swab_minimum |> select(ends_with("_pos")) |> names()) |>
+  mutate(illness_label = str_replace_all(str_remove_all(str_remove_all(illness, "oa_"), "_pos"), "_", " ")) |>
+  mutate(illness_cat = 
+           case_when(
+             str_detect(illness, "rsv") ~ "rsv",
+             str_detect(illness, "hpiv") ~ "hpiv",                str_detect(illness, "hcov") ~ "hcov",
+             str_detect(illness, "flu") ~ "flu",  
+             str_detect(illness, "ev") ~ "ev",
+             TRUE ~ illness_label
+                                 )) |>
+  mutate(illness_label = case_match(
+    illness,
+    "oa_sars_cov_2_pos" ~ "SC2",
+    "oa_rsv_a_pos" ~ "RSV A",
+    "oa_rsv_b_pos" ~ "RSV B",
+    "oa_flu_a_h1_pos" ~ "FLU A (H1N1)",
+    "oa_flu_a_h3_pos" ~ "FLU A (H3N2)",
+    "oa_flu_a_noh1h3_pos" ~ "FLU A",
+    "oa_flu_b_pos" ~ "FLU B",
+    "oa_adv_pos" ~ "ADV",
+    "oa_hpiv_1or2_pos" ~ "HPIV 1/2",
+    "oa_hpiv_3or4_pos" ~ "HPIV 3/4",
+    "oa_ev_pan_pos" ~ "EV Pan",
+    "oa_ev_d68_pos" ~ "EV D68",
+    "oa_rv_pos" ~ "RV",
+    "oa_hcov_oc43_pos" ~ "HCOV OC43",
+    "oa_hcov_nl63_pos" ~ "HCOV NL63",
+    "oa_hcov_hku1_pos" ~ "HCOV HKU1",
+    "oa_hcov_229e_pos" ~ "HCOV 229E",
+    "oa_hmpv_pos" ~ "HMPV",
+    
+    .default = illness |> 
+      str_remove("^oa_") |>
+      str_remove("_pos$") |>
+      str_replace_all("_", " ") |>
+      str_to_title()
+  ))
+
+dat_swab_long <-
+  dat_swab_minimum |>
+  pivot_longer(cols = ends_with("_pos"),
+               names_to = "illness",
+               values_to = "positive") |>
+  group_by(ptid) |>
+  mutate(first_swab_dt = min(swab_dt),
+         last_swab_dt = max(swab_dt)) |>
+  group_by(ptid, illness) |>
+  mutate(any_positive = sum(positive)) |>
+  ungroup() |>
+  mutate(age_at_enrollment = as.numeric(difftime(first_swab_dt, dob, unit="days"))/365.25) |>
+  select(ptid, swab_dt, illness, positive, first_swab_dt, last_swab_dt, age_at_study_start, age_at_enrollment, any_positive) |>
+  left_join(illness_labels_cats) |>
+  mutate(ptid_age = paste0("Age on June 10, 2022: ", round(age_at_study_start, 1), "(ID: ", ptid, ")" )) |>
+  mutate(age_at_enrollment_cat = case_when(age_at_enrollment < 2 ~ "6 mo-1 yr",
+                                           age_at_enrollment < 5 ~ "2-4 yrs",
+                                           age_at_enrollment < 13 ~ "5-12 yrs",
+                                           age_at_enrollment < 18 ~ "13-17 yrs", 
+                                            age_at_enrollment < 26 ~ "18-25 yrs",
+                                           age_at_enrollment < 40 ~ "25-39 yrs",
+                                           age_at_enrollment < 50 ~ "40-49 yrs"),
+         age_at_enrollment_cat = fct_relevel(factor(age_at_enrollment_cat), "6 mo-1 yr",
+                                             "2-4 yrs",
+                                             "5-12 yrs",
+                                             "13-17 yrs",
+                                             "18-25 yrs",
+                                           "25-39 yrs",
+                                           "40-49 yrs")) |>
+  mutate(age_at_study_start_cat = case_when(age_at_study_start < 2 ~ "6 mo-1 yr",
+                                           age_at_study_start < 5 ~ "2-4 yrs",
+                                           age_at_study_start < 13 ~ "5-12 yrs",
+                                           age_at_study_start < 18 ~ "13-17 yrs", 
+                                            age_at_study_start < 26 ~ "18-25 yrs",
+                                           age_at_study_start < 40 ~ "25-39 yrs",
+                                           age_at_study_start < 50 ~ "40-49 yrs"),
+         age_at_study_start_cat = fct_relevel(factor(age_at_study_start_cat), "6 mo-1 yr",
+                                             "2-4 yrs",
+                                             "5-12 yrs",
+                                             "13-17 yrs",
+                                             "18-25 yrs",
+                                           "25-39 yrs",
+                                           "40-49 yrs"))
+
+```
+
+```{r}
+
+illness_cat_levels <- dat_swab_long |>
+  distinct(illness_cat) |>
+  arrange(illness_cat) |>
+  pull(illness_cat)
+
+illness_cat_colors <- setNames(
+   c(
+  "#D55E00",  # vermillion
+  "#0072B2",  # blue
+  "#009E73",  # bluish green
+  
+  # Panel 2
+  "#CC79A7",  # reddish purple
+  "#56B4E9",  # sky blue
+  "#E69F00",  # orange
+
+  
+  # Panel 3
+  "#882255",  # dark purple
+  "#F0E442",  # yellow
+  "#117733"),   # dark green,
+  illness_cat_levels
+)
+
+```
+
+
+```{r}
+bin_unit <- "1 week"   # widen to "2 weeks" if sparse bins look spiky
+
+dat_prev <- dat_swab_long |>
+  filter(positive == 1) |>
+  mutate(bin_dt = floor_date(swab_dt, unit = bin_unit)) |>
+  count(bin_dt, illness_cat, name = "n") |>
+  tidyr::complete(bin_dt, illness_cat, fill = list(n = 0)) |>
+  group_by(bin_dt) |>
+  filter(sum(n) > 0) |>            # drop bins with no detections
+  ungroup() |>
+  mutate(illness_cat = fct_rev(fct_relevel(illness_cat,
+                                           "SC2",
+                                           "RSV",
+                                           "FLU",
+                                           "ADV",
+                                           "EV",
+                                           "RV",
+                                           "HCOV",
+                                           "HMPV",
+                                           "HPIV"))) |>
+  mutate(illness_cat_labels = case_when(
+            illness_cat == "sars cov 2" ~ "SC2",
+            illness_cat == "rhinovirus" ~ "RV",
+            TRUE ~ toupper(illness_cat)
+  ))
+
+illness_cat_labs <- c(
+  "sars cov 2"  = "SC2",
+  "rhinovirus"  = "RV"
+)
+
+# everything else falls back to uppercase
+lvls <- levels(dat_prev$illness_cat)
+illness_cat_labs <- setNames(
+  ifelse(lvls %in% names(illness_cat_labs), illness_cat_labs[lvls], toupper(lvls)),
+  lvls
+)
+
+p_prev <-  
+  dat_prev |>
+  # filter(bin_dt > as.Date("2022-08-01")) |>
+ggplot(aes(x = bin_dt, y = n, fill = illness_cat)) +
+  geom_area(position = "fill", linewidth = 0) +
+  scale_fill_manual(values = illness_cat_colors,
+                    labels = illness_cat_labs,
+                    drop = FALSE) +
+  scale_y_continuous(
+    labels = scales::percent_format(accuracy = 1),
+    breaks = seq(0, 1, 0.2),
+    expand = c(0, 0)
+  ) +
+  scale_x_date(
+    date_breaks = "2 months",
+    date_labels = "%b %y",
+    expand = expansion(mult = 0.01)
+  ) +
+  labs(title = "Proportion of symptomatic detections across study time", y = "Proportion of\nsymptomatic\ndetections", fill = "Virus", x="") +
+  theme_bw() +
+  theme(
+    axis.title.y     = element_text(angle = 0, vjust=.5),
+    axis.text.x  = element_text(angle = 45, hjust = 1)
+  ) 
+  # theme(
+  #   axis.text.x      = element_text(angle = 45, hjust = 1, size = 6),
+  #   axis.text.y      = element_text(size = 6, angle = 0, vjust=.5),
+  #   axis.title.y     = element_text(angle = 0, vjust=.5),
+  #   panel.grid       = element_blank(),
+  #   legend.key.size  = unit(0.35, "cm"),
+  #   legend.text      = element_text(size = 6),
+  #   legend.title     = element_text(size = 7)
+  # )
+
+p_prev
+```
+
+```{r fig.height=6}
+(pA1 / p_prev) +
+    plot_layout(#guides = "collect",
+                heights = c(2, 2)) &
+ #  coord_cartesian(xlim = x_lims)  &
+  theme(legend.position = "right", legend.box = "vertical")  &
+              #, guides = "collect") +
+  plot_annotation(
+   #  title    = "Cohort enrollment, swabbing adherence, and viral positivity over study time",
+   #  subtitle = "CASCADIA, June 2022 – April 2024",
+    tag_levels = "A",
+    theme = theme(
+      plot.title    = element_text(face = "bold", size = 15, hjust=.5),
+      plot.subtitle = element_text(size = 11, colour = "grey30"),
+      plot.title.position = "plot",
+      plot.margin = margin(10, 10, 10, 10)
+    )
+  ) &
+  theme(
+    plot.tag = element_text(face = "bold", size = 14),
+    legend.position = "right",
+    legend.justification = "top"
+  )
+  # theme(legend.position = "bottom")
+
+ggsave(here::here("output/figure1.png"), width=9, height=7)
+```
+

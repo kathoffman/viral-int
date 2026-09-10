@@ -166,7 +166,6 @@ dat_tbl1b |>
   
 ```
 
-
 ```{r}
 illness_ever_by_illness_var <-
   primary_one_row_secondary_each_col |>
@@ -237,8 +236,6 @@ tbl_1abc |>
   write_csv(here::here("output/table1_stacked.csv"))
 ```
 
-
-
 ## Distinct patients only
 
 ```{r}
@@ -292,7 +289,6 @@ color_by_pct <- function(tbl,
 }
 ```
 
-
 ## Colored tables
 
 ### All illness episodes
@@ -330,7 +326,6 @@ base_ids |>
   # `percent = "row"` is the key addition — default is COLUMN %,
   # so without it the colored numbers wouldn't be row percentages.
 ```
-
 
 ```{r}
 tbl <- dat_tbl1b |>

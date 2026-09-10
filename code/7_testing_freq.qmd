@@ -28,7 +28,25 @@ dat_swab_minimum <- read_rds(here::here(wd, "dat_swab_minimum.rds"))
 dat_swab_minimum_corrected <- read_rds(here::here(wd, "dat_swab_minimum_corrected.rds"))
 dat_swab_minimum_oa_sx <- read_rds(here::here(wd, "dat_swab_minimum_oa_sx.rds"))
 
+dat_swab_dm_clean <- read_rds(here::here("data/derived/flat_files/dat_swab.rds"))
+
+dat_oa_flags <- dat_swab_dm_clean |>
+  select(ptid, swab_dt, starts_with("oa_elig"))
+
 illness_episodes_mapped <- read_rds(here::here(wd, "all_illness_episodes_mapped_before_correction_14.rds")) |>
+  mutate(illness_collapsed = case_when(
+    str_detect(illness, "hpiv") ~ "HPIV",
+    str_detect(illness, "adv") ~ "ADV",
+    str_detect(illness, "ev") ~ "EV",
+    str_detect(illness, "flu") ~ "FLU",
+    str_detect(illness, "hcov") ~ "HCOV",
+    str_detect(illness, "hmpv") ~ "HMPV",
+    str_detect(illness, "rhino") ~ "RV",
+    str_detect(illness, "rsv") ~ "RSV",
+    str_detect(illness, "sars") ~ "SC2"
+  )) 
+
+illness_episodes_mapped_asyx <- read_rds(here::here(wd, "all_illness_episodes_mapped_asyx_14.rds")) |>
   mutate(illness_collapsed = case_when(
     str_detect(illness, "hpiv") ~ "HPIV",
     str_detect(illness, "adv") ~ "ADV",
@@ -72,6 +90,7 @@ swabs_near_illness <-
     swab_dt,
     swab_3weeks_before_after
   )
+
 
 swabs_near_illness |>
   distinct(ptid, illness_start_dt, illness) |>
@@ -809,4 +828,14 @@ fig <- (p1 / p2) +
   theme(plot.tag = element_text(size = 10, face = "bold"))
 
 fig
+```
+
+# Investigate the flags
+
+```{r eval=F}
+swabs_near_illness |>
+  filter(swab_3weeks_before_after == "After") |>
+  filter(illness == "oa_sars_cov_2_pos") |>
+  left_join(dat_oa_flags, by=c("ptid","swab_dt")) |>
+  filter(!oa_elig_sars_cov_2)
 ```

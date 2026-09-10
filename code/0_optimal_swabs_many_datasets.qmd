@@ -49,11 +49,25 @@ wd <- "data/derived"
 
 base_ids <- read_rds(here::here(wd, "base_ids.rds"))
 
+
+dat_swab_dm_clean <- read_rds(here::here("data/derived/flat_files/dat_swab.rds"))
+
+dat_oa_flags <- dat_swab_dm_clean |>
+  select(ptid, swab_dt, starts_with("oa_elig"))
+
 dat_swab_minimum <- read_rds(here::here(wd, "dat_swab_minimum.rds")) |>
   distinct(ptid, swab_dt, .keep_all = T) |>
-  mutate(swab_id = 1:n())
+  mutate(swab_id = 1:n()) |>
+  left_join(dat_oa_flags)
 
-illness_episodes_mapped <- read_rds(here::here(wd, "all_illness_episodes_mapped_14.rds")) |>
+dat_swab_minimum_oa_sx <- dat_swab_minimum |>
+  filter(oa_elig_sx == 1 | oa_elig_presx == 1) 
+
+dat_swab_minimum_oa_sx |>
+  count(oa_elig_sars_cov_2)
+
+#### KAT I THINK THIS SHOULD BE ALL ILLNESS EPISODES ASYX !!!!!! #####
+illness_episodes_mapped <- read_rds(here::here(wd, "all_illness_episodes_mapped_before_correction_14.rds")) |>
   mutate(illness_collapsed = case_when(
     str_detect(illness, "hpiv") ~ "HPIV",
     str_detect(illness, "adv") ~ "ADV",
@@ -85,7 +99,56 @@ P0 <-
   filter(illness_collapsed == "SC2") 
 
 P0 |>
-  ggplot(aes(days_from_positive)) +
+  ggplot(aes(swab_dt, fill = factor(oa_elig_sars_cov_2))) +
+  geom_histogram()
+
+illness_episodes_mapped |>
+  select(ptid, illness_collapsed, illness_start_dt) |>
+  left_join(dat_swab_minimum, by = "ptid", relationship = "many-to-many") |>
+  filter(
+    swab_dt %within% interval(
+      illness_start_dt - days(21), illness_start_dt + weeks(3)
+    )
+  ) |>
+  mutate(days_from_positive = as.numeric(difftime(swab_dt, illness_start_dt, units="days"))) |>
+  filter(days_from_positive != 0) |>
+  filter(illness_collapsed == "SC2") |>
+  ggplot(aes(days_from_positive, fill=factor(oa_elig_sars_cov_2))) +
+  geom_histogram(binwidth = 1) +
+  facet_wrap(~illness_collapsed) +
+  theme_bw() +
+  labs(title = expression("Distribution of " ~ P[0])) 
+
+
+P0 |>
+  filter(oa_elig_sx == 1 | oa_elig_presx == 1) |>
+  ggplot(aes(days_from_positive, fill=factor(oa_elig_sars_cov_2))) +
+  geom_histogram(binwidth = 1) +
+  facet_wrap(~illness_collapsed) +
+  theme_bw() +
+  labs(title = "Post-SARS-CoV-2 illness swabs",
+       subtitle = "Filtered to OA eligible due to symptoms",
+       fill = "(Additionally)\neligible due\nto SARS-CoV-2\npositive",
+       y = "N Swabs",
+       x = "Days since positive SARS-CoV-2 test")
+
+
+P0 |>
+  filter(oa_elig_sx == 1) |>
+  ggplot(aes(days_from_positive, fill=factor(oa_elig_sars_cov_2))) +
+  geom_histogram(binwidth = 1) +
+  facet_wrap(~illness_collapsed) +
+  theme_bw() +
+  labs(title = "Post-SARS-CoV-2 illness swabs",
+       subtitle = "Filtered to OA eligible due to symptoms",
+       fill = "(Additionally)\neligible due\nto SARS-CoV-2\npositive",
+       y = "N Swabs",
+       x = "Days since positive SARS-CoV-2 test")
+
+
+P0 |>
+  mutate(oa_elig_sx_presx = pmax(oa_elig_sx, oa_elig_presx, na.rm=T)) |>
+  ggplot(aes(days_from_positive, fill=factor(oa_elig_sx_presx))) +
   geom_histogram(binwidth = 1) +
   facet_wrap(~illness_collapsed) +
   theme_bw() +
@@ -753,5 +816,3 @@ same <- purrr::map2_lgl(old, new, \(a, b) setequal(as.character(a), as.character
 all(same)
 which(!same)   # which matches diverge
 ```
-
-
